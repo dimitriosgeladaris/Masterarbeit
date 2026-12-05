@@ -1,42 +1,44 @@
-# Symmetric Kernel Collocation for the Wave Equation
+# Kernel collocation and nonlinear optimal recovery for the Stokes and Navier–Stokes equations
 
-Symmetric kernel collocation for the linear hyperbolic wave equation, using the
-target dependent PDE-f-greedy algorithm together with product RBF
-kernels that separate the temporal and spatial components. This repository
-accompanies the thesis and reproduces its numerical experiments.
+Code accompanying the thesis *Nonlinear optimal recovery for the Navier–Stokes
+equations in reproducing kernel Hilbert spaces* (chapters "Optimal Recovery for the
+Stokes Equations" and "Nonlinear Optimal Recovery for the Navier–Stokes Equations").
+The joint kernel is `K((t,x),(t',x')) = psi(t-t') diag(W(x-x'), phi_p(x-x'))` with
 
-The method approximates the solution of
+* `W = phi_u I_d` (**diagonal**, any `d >= 1`; incompressibility collocated at `X_D`), or
+* `W = Phi_div` (**divfree**, `d >= 2`): the Fourier-projected kernel
+  `(phi - h) I + (d h - phi) z z^T / r^2` (radial average `h`). It keeps the native-space
+  norm of `phi_u I_d`; it is *not* the differential kernel `(-Delta I + grad grad^T) phi_u`.
 
-```
-u_tt - c^2 * Laplace(u) = f      in the space-time interior,
-                      u = g      on the spatial boundary,
-                 u(0, .) = u0     (initial displacement),
-              u_t(0, .) = v0     (initial velocity),
-```
-
-by symmetric kernel collocation/generalized interpolation.
+Stationary problems use `psi = 1`; `pressure=None` removes the pressure (Burgers,
+used as a 1D test case of the Navier–Stokes recovery).
 
 ## Repository layout
 
 ```
-wave_kernel_greedy/
 ├── README.md
 ├── requirements.txt
-├── main.py                       # template: solve your own f, g, u0, v0
-├── src/                          # core implementation (the heart of the code)
-│   ├── kernels.py                # product kernel + RBFs and its derivatives (Gaussian, IMQ, Matern_7_2, Wendland_C6)
-│   ├── collocation.py            # full symmetric collocation matrix solver 
-│   ├── greedy.py                 # PDE-f-greedy solver
-│   └── grids.py                  # space-time collocation grids (1D and 2D)
-├── examples/                     # one runnable script per thesis experiment
-│   ├── model.py                  # required functions for all the scripts to avoid duplicate code
-│   ├── 1d_vibrating_string.py
-│   ├── 1d_travelling_sine.py
-│   ├── 1d_compact_bump.py
-│   ├── 2d_vibrating_membrane.py
-│   └── 2d_travelling_sine.py
-└── data/
-    └── wave1d_full_snapshots_compact_L=4.npz   # FD reference for the compact bump example
+├── thesis.tex
+├── src/
+│   ├── kernels.py            temporal kernels psi (Gaussian, IMQ, Matern_7_2, Wendland_C6),
+│   │                         radial generators, DiagonalVelocityKernel, DivergenceFreeVelocityKernel,
+│   │                         RadialScalarKernel, VelocityPressureKernel.block(row_type, X, col_type, Y)
+│   │                         (types L momentum, V value, D divergence, G gradient, P pressure)
+│   ├── grids.py              equidistant box / space–time cylinder grids
+│   ├── optimal_recovery.py   functional groups, Gram assembly, SPD (Cholesky) solver,
+│   │                         Gauss–Newton (modes 'full' and 'armijo')
+│   ├── stokes.py             StokesCollocation (stationary and unsteady Stokes)
+│   └── navier_stokes.py      NavierStokesRecovery (Navier–Stokes, and Burgers for d = 1)
+├── examples/                 one runnable file per experiment
+│   ├── stokes_2d.py
+│   ├── navier_stokes_2d_taylor_green.py
+│   ├── burgers_1d.py
+│   ├── burgers_gn_comparison.py
+│   ├── burgers_reference.py  Cole–Hopf reference + accuracy check
+│   ├── flow_model.py         shared driver (kernels, Gauss–Newton runs, error measures)
+│   ├── flow_plots.py         figures and videos
+│   └── figures/              output of the examples
+└── tests/                    pytest suite (kernels vs. sympy and thesis formulas, solvers, examples)
 ```
 
 ## Installation
@@ -45,106 +47,68 @@ wave_kernel_greedy/
 pip install -r requirements.txt
 ```
 
-Requires Python 3 with NumPy, SciPy, Matplotlib and scikit-optimize.
+Requires Python 3 with NumPy, SciPy and Matplotlib (pytest and SymPy for the tests).
+Videos are written as MP4 if ffmpeg is installed, otherwise as GIF.
 
-## Running the experiments
+## Kernels
 
-There is one runnable file per experiment in `examples/`. Each file has a
-clearly marked settings block at the top where you can change the solver, the
-kernel, its shape parameters, the number of collocation points (functionals), the wave number,
-and the number of greedy points (functionals). To run an experiment with the settings used in
-the thesis:
+Kernel derivatives are written in `s = |z|^2` (`phi(z) = f(s)`); all derivative
+tensors are polynomials in `z` with coefficients `f^(k)(s)`, so the coincident-point
+limits (also for `t != t'`) are exact without case distinctions. The temporal factor
+enters only through `K_AC = psi K^S_AC + [A=L] psi' K^S_VC - [C=L] psi' K^S_AV - [A=L][C=L] psi'' K^S_VV`,
+reusing the spatial Stokes blocks `K^S`. Currently the Gaussian is the available spatial generator;
+the temporal factor can be a Gaussian, IMQ, Matérn-7/2 or Wendland C6 kernel (`kernel_time`).
+
+## Running
 
 ```bash
+python -m pytest tests -q                         # ~60 s
 cd examples
-python 1d_vibrating_string.py
-python 1d_travelling_sine.py
-python 1d_compact_bump.py
-python 2d_vibrating_membrane.py
-python 2d_travelling_sine.py
+python stokes_2d.py                               # both velocity kernels
+python burgers_1d.py                              # nu = 0.1, full steps and Armijo
+python navier_stokes_2d_taylor_green.py           # both kernels x both strategies
+python burgers_reference.py                       # reference accuracy check only
+python burgers_gn_comparison.py                   # Gauss–Newton strategies over nu (~1 min)
 ```
 
-Each script prints the relative error against the reference solution E_ref and shows a
-few diagnostic plots (solution snapshots, absolute error, spatial error over
-time).
+Each file starts with a settings block (kernel, shape
+parameters, point counts, Gauss–Newton strategies, ...); edit it and rerun.
+Figures are shown and saved to `examples/figures/` (`save_figures = False` to only
+show them). With `make_video = True` (default) the time-dependent examples also write
+an MP4 video of the solution (GIF if ffmpeg is not installed). Plot labels use the
+thesis notation: `s_M = (s_{u,M}, s_{p,M})` is the recovered velocity and pressure,
+`s^0_{p,M}` the pressure with its spatial mean removed, `u` and `p` the exact solution.
 
-### Adjusting parameters
+| Example | Figures | Video |
+|---|---|---|
+| `stokes_2d.py` | `stokes_2d_solution` (speed/streamlines, pressure, points), `stokes_2d_errors` (velocity, pressure and divergence error maps, both kernels) | – (stationary) |
+| `burgers_1d.py` | `burgers_1d_solution` (space–time field, error map, snapshots vs. Cole–Hopf, l2 error over time), `burgers_1d_convergence` (merit, step norm, error, step length per iteration) | `burgers_1d_solution.mp4` (prediction vs. reference, error) |
+| `burgers_gn_comparison.py` | `burgers_gn_comparison_histories`, `burgers_gn_comparison_summary` (iterations/time/error over nu, merit along the first step) | `burgers_gn_comparison_solutions.mp4` (all viscosities) |
+| `navier_stokes_2d_taylor_green.py` | `tg_solution`, `tg_errors_time`, `tg_error_maps`, `tg_convergence` | `tg_solution.mp4` (velocity and pressure: prediction, exact, error) |
 
-Open any example and edit the settings block, for example to use a different
-kernel on the compact bump:
+### Gauss–Newton: full steps vs. Armijo (Burgers, 31 x 15 grid, eps_s = 10, eps_t = 8)
 
-```python
-method = "greedy"        # "greedy" or "full"
-time_kernel = "Wendland_C6"   # Gaussian, IMQ, Matern_7_2, Wendland_C6
-space_kernel = "Wendland_C6"
-ep_time = 1.013414695595158 # Kernel parameters for space and time
-ep_space = 0.4923166109937793
-m = 70 # Create collocation functional pool via parameter m, see thesis
-nGreedy = 5000 # maximum expansion size n_max
-```
+| nu | full (z~0 = 0) | Armijo (z~0 = 0) | Armijo (z~0 = linear recovery) | rel. L2 error |
+|---|---|---|---|---|
+| 0.1  | 7 it, 0.15 s | 45 it, 0.8 s | 4 it, 0.1 s | 1.16e-2 |
+| 0.05 | 8 it, 0.16 s | 540 it, 10 s | 13 it, 0.25 s | 2.67e-2 |
+| 0.02 | 11 it, 0.22 s | 3221 it, 72 s | 34 it, 0.6 s | 6.16e-2 |
+| 0.01 | 15 it, 0.28 s | 2821 it, 64 s | 23 it, 0.4 s | 1.03e-1 |
 
-The thesis values for every kernel are listed in the comments of each file. The
-1D experiments support both the greedy and the full-collocation solver
-(`method = "greedy"` / `"full"`); the 2D experiments were run with the greedy
-solver only.
+All runs that converge reach the same minimizer (relative distance of z~ below 1e-6); the error
+column is the same for every strategy and is limited by the discretization. From z~ = 0 the merit along
+the Gauss–Newton direction drops by at most 4–9 % (at alpha ~ 0.03–0.07) and is 1e3–1e4 times
+Phi(0) at alpha = 1 (Phi is quartic along a line because P~ is quadratic). Armijo therefore accepts
+only short steps (median alpha ~ 1e-3 at nu = 0.02), while full steps pass through merit values
+up to 1e11 and still converge. Starting Armijo from the linear recovery avoids this.
+(The 540–3221 iteration counts come from `max_iter = 20000`; the default cap of 500 stops earlier.)
 
-### Selecting the kernel parameters automatically
-
-Every example (and `main.py`) can select the shape parameters
-`(ep_time, ep_space)` by the hold-out validation procedure described in the
-thesis, instead of using the fixed values. Set in the settings block:
-
-```python
-optimize_parameters = True
-ep_time_candidates = np.linspace(1.5, 10, 15)
-ep_space_candidates = np.linspace(1.5, 10, 15)
-```
-
-The greedy model is then trained on a training split for every candidate pair,
-scored on a held-out validation set, and the best pair is used for the final
-run. This applies to the greedy solver.
-
-In addition, the compact-bump experiment offers a Bayesian optimization of the
-shape parameters (via `scikit-optimize`), minimizing the relative error against
-the finite-difference reference. In `examples/1d_compact_bump.py`:
-
-```python
-bayesian_optimize = True
-bayes_bounds = (0.5, 10.0)
-bayes_n_calls = 30
-bayes_n_initial_points = 10
-```
-
-This requires `scikit-optimize` (`pip install scikit-optimize`).
-
-### Available experiments
-
-| Script                       | Methods       | Description                                  |
-|------------------------------|---------------|----------------------------------------------|
-| `1d_vibrating_string.py`     | greedy, full  | 1D vibrating string                          |
-| `1d_travelling_sine.py`      | greedy, full  | 1D traveling sine wave                       |
-| `1d_compact_bump.py`         | greedy, full  | 1D compactly supported bump (FD reference)   |
-| `2d_vibrating_membrane.py`   | greedy        | 2D vibrating membrane                        |
-| `2d_travelling_sine.py`      | greedy        | 2D traveling sine wave                       |
-
-## Solving your own problem
-
-`main.py` is a template that uses the same model file as the
-examples. Edit its settings block and the four data functions
-`f_func, g_func, u0_func, v0_func`, optionally provide a closed-form `analytical_solution`
-(or set `reference_func = None`), then run:
-
-```bash
-python main.py
-```
-
-## Solvers
-
-* **`PDEGreedyWave`** (`src/greedy.py`) — builds the approximant incrementally
-  with the PDE-f-greedy rule, cycling through the interior, boundary, initial
-  displacement and initial velocity functionals and selecting, within the chosen
-  class, the point of maximal residual. Includes an incremental Cholesky update
-  and an optional hold-out validation routine for selecting the kernel shape
-  parameters (`model.search_parameters`).
-* **`WaveCollocation`** (`src/collocation.py`) — assembles and solves the full
-  symmetric collocation system on all points at once.
+Notes. Gaussian Gram matrices become numerically singular for small shape
+parameters or fine grids (Cholesky then fails with a message); the divergence-free
+Gram matrix is markedly worse conditioned than the diagonal one at the same points.
+An optional relative `nugget` regularization exists but is off in all reported runs.
+Started from `z~ = 0`, Armijo-damped Gauss–Newton can need many short steps
+(Burgers: ~45 at the default setting), whereas full steps pass through large merit
+values and converge in a few iterations; both reach the same minimizer.
+The Armijo mode also stops with `converged_merit` when the predicted decrease is below
+the floating-point resolution of the merit function.
