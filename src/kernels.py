@@ -176,23 +176,16 @@ class Wendland_C6(RadialTimeKernel):
 def _ball_moment(n, x):
     """I_n(x) = int_0^1 t^(n-1) exp(-x t^2) dt for x >= 0 and n > 0.
 
-    Uses the power series for small x (exact at x = 0, where I_n = 1/n) and the
-    regularized lower incomplete gamma function otherwise:
-    I_n(x) = gamma(n/2, x) / (2 x^(n/2)).
+    As in Example "Gaussian" (eq. div_free_radial_h):
+        I_n(x) = gamma(n/2, x) / (2 x^(n/2))   for x > 0,     I_n(0) = 1/n,
+    with the lower incomplete gamma function gamma(a, x) = gammainc(a, x) Gamma(a).
+    For n = d and x = r^2 this is h(r), with h(0) = phi(0) / d.
     """
     x = np.asarray(x, dtype=float)
-    out = np.empty_like(x)
-    small = x <= 2.0
-    xs = x[small]
-    coef = np.ones_like(xs)
-    total = coef / n
-    for k in range(1, 60):
-        coef = coef * (-xs) / k
-        total = total + coef / (n + 2 * k)
-    out[small] = total
-    xl = x[~small]
-    out[~small] = gammainc(0.5 * n, xl) * gamma_function(0.5 * n) / (2.0 * xl ** (0.5 * n))
-    return out
+    pos = x > 0
+    xp = np.where(pos, x, 1.0)
+    value = gammainc(0.5 * n, xp) * gamma_function(0.5 * n) / (2.0 * xp ** (0.5 * n))
+    return np.where(pos, value, 1.0 / n)
 
 
 class RadialProfile(ABC):

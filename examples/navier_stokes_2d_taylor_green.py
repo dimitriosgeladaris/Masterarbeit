@@ -5,9 +5,10 @@ Experiment: 2D Navier--Stokes equations, decaying Taylor--Green vortex.
     (x,y) in [0,1]^2,  t in [0,1],
     boundary and initial velocity taken from the exact solution.
 
-Reference solution: with E(t) = exp(-2 nu pi^2 t),
-    u(t,x,y) = E(t) (sin(pi x) cos(pi y), -cos(pi x) sin(pi y)),
-    p(t,x,y) = E(t)^2 (cos(2 pi x) + cos(2 pi y)) / 4.
+Reference solution: with k = n_cells pi and E(t) = exp(-2 nu k^2 t),
+    u(t,x,y) = E(t) (sin(k x) cos(k y), -cos(k x) sin(k y)),
+    p(t,x,y) = E(t)^2 (cos(2 k x) + cos(2 k y)) / 4,
+i.e. n_cells^2 counter-rotating vortex cells in [0,1]^2.
 
 Nonlinear optimal recovery with Lambda = (Lambda_{L^t}, Lambda_B, Lambda_{B_0},
 Lambda_D, Lambda_U, Lambda_G), solved by Gauss--Newton, for the velocity kernels
@@ -38,12 +39,12 @@ velocity_kernel = "both"   # "diagonal" (W = varphi_u I_2), "divfree" (W = Phi_d
 strategies = ["full", "armijo"]
 
 # Kernel shape parameters (Gaussian) in time / space and of the pressure kernel.
-ep_time = 2.0
-ep_space = 3.5
-ep_pressure = 3.5
+ep_time = 3.0
+ep_space = 5.0
+ep_pressure = 5.0
 
-n_space = 7              # grid points per axis (interior: (n_space-2)^2 per time level)
-n_time = 5               # time levels t_k = k / n_time, k = 1..n_time
+n_space = 9              # grid points per axis (interior: (n_space-2)^2 per time level)
+n_time = 8               # time levels t_k = k / n_time, k = 1..n_time
 tol = 1e-8               # stop when ||Delta_k|| <= tol (1 + ||z~^(k)||)
 max_iter = 100           # maximal number of Gauss--Newton iterations k_max
 
@@ -58,21 +59,23 @@ save_figures = True      # save the figures to examples/figures
 make_video = True        # write a video of the solution over time to examples/figures
 # =========================================================================
 
-nu = 0.1 # viscosity
+nu = 0.025               # viscosity (2 nu k^2 ~ 2: same decay E(1) ~ 0.14 as nu = 0.1 with one cell)
+n_cells = 2              # vortex cells per axis (n_cells^2 vortices in [0,1]^2)
+k = n_cells * np.pi      # wavenumber; the amplitude decays like exp(-2 nu k^2 t)
 domain = dict(t_min=0.0, t_max=1.0, x_min=0.0, x_max=1.0, y_min=0.0, y_max=1.0)
 
 
 def u_exact(X):
     t, x, y = X[:, 0], X[:, 1], X[:, 2]
-    E = np.exp(-2 * nu * np.pi ** 2 * t)
-    return np.column_stack([E * np.sin(np.pi * x) * np.cos(np.pi * y),
-                            -E * np.cos(np.pi * x) * np.sin(np.pi * y)])
+    E = np.exp(-2 * nu * k ** 2 * t)
+    return np.column_stack([E * np.sin(k * x) * np.cos(k * y),
+                            -E * np.cos(k * x) * np.sin(k * y)])
 
 
 def p_exact(X):
     t, x, y = X[:, 0], X[:, 1], X[:, 2]
-    E = np.exp(-2 * nu * np.pi ** 2 * t)
-    return E ** 2 * (np.cos(2 * np.pi * x) + np.cos(2 * np.pi * y)) / 4
+    E = np.exp(-2 * nu * k ** 2 * t)
+    return E ** 2 * (np.cos(2 * k * x) + np.cos(2 * k * y)) / 4
 
 
 def f_func(X):
