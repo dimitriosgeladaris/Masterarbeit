@@ -51,6 +51,9 @@ Every example runs both generators (setting `generators`, shape parameters per g
 │   ├── burgers_gn_comparison.py
 │   ├── burgers_chen.py       Burgers setting of Chen et al. (2021), full steps vs. Armijo
 │   ├── stokes_kernel_comparison.py  Phi_diff vs. Phi_div vs. phi I on Wendland's Stokes problem
+│   ├── gn_merit_stop_comparison.py  full steps with the merit-based stop vs. Armijo (all problems)
+│   ├── burgers_full_step_failure.py scan for Burgers cases where full steps fail
+│   ├── burgers_armijo_safeguard.py  Burgers case where full steps cycle and Armijo converges
 │   ├── burgers_reference.py  Cole–Hopf reference + accuracy check
 │   ├── flow_model.py         shared driver (kernels, Gauss–Newton runs, error measures)
 │   ├── flow_plots.py         figures and videos
@@ -106,7 +109,14 @@ python burgers_reference.py                       # reference accuracy check onl
 python burgers_gn_comparison.py                   # Gauss–Newton strategies over nu (~2 min)
 python stokes_kernel_comparison.py                # Phi_diff / Phi_div / phi I (~3 min)
 python burgers_chen.py                            # Chen et al. setting (several minutes)
+python gn_merit_stop_comparison.py                # stopping-rule comparison (~8 min)
+python burgers_full_step_failure.py               # full-step failure scan (~2 min)
+python burgers_armijo_safeguard.py                # full steps cycle, Armijo converges (~5 s)
 ```
+
+All Gauss–Newton runs start at `z~^(0) = 0` (strategies `"full"` and `"armijo"`). The strategy
+`"armijo_linear"` (Armijo started at the linear recovery, i.e. the first full Gauss–Newton
+iterate) is still implemented but switched off in every script.
 
 Each file starts with a settings block (kernel, shape
 parameters, point counts, Gauss–Newton strategies, ...); edit it and rerun.
@@ -128,6 +138,9 @@ Every name below exists twice, with the suffix `_gaussian` and `_matern`.
 
 `stokes_kernel_comparison.py` writes `stokes_kernel_comparison_{convergence,kernels,error_maps}.png`
 and the tables `stokes_kernel_comparison.md` (both generators in one file).
+`gn_merit_stop_comparison.py` writes the table `gn_merit_stop_comparison.md`;
+`burgers_armijo_safeguard.py` writes `burgers_armijo_safeguard_gaussian.png` (Gaussian only);
+`burgers_full_step_failure.py` only prints its table.
 
 ### Results with both generators (default settings)
 
@@ -152,43 +165,79 @@ converge fast until the Gram matrices become singular beyond h = 1/12.
 
 ### Gauss–Newton: full steps vs. Armijo (Burgers, 31 x 15 grid)
 
+`burgers_gn_comparison.py`, both strategies from z~ = 0, `max_iter = 500`.
+
 Gaussian, eps_x = 10, eps_t = 8:
 
-| nu | full (z~0 = 0) | Armijo (z~0 = 0) | Armijo (z~0 = linear recovery) | rel. L2 error |
-|---|---|---|---|---|
-| 0.1  | 7 it, 0.15 s | 45 it, 0.8 s | 4 it, 0.1 s | 1.16e-2 |
-| 0.05 | 8 it, 0.16 s | 540 it, 10 s | 13 it, 0.25 s | 2.67e-2 |
-| 0.02 | 11 it, 0.22 s | 3221 it, 72 s | 34 it, 0.6 s | 6.16e-2 |
-| 0.01 | 15 it, 0.28 s | 2821 it, 64 s | 23 it, 0.4 s | 1.03e-1 |
+| nu | full | Armijo | rel. L2 error full / Armijo |
+|---|---|---|---|
+| 0.1  | 7 it, 0.14 s | 45 it, 0.8 s | 1.16e-2 / 1.16e-2 |
+| 0.05 | 8 it, 0.15 s | 500 it (not converged), 8.6 s | 2.67e-2 / 6.96e-2 |
+| 0.02 | 11 it, 0.19 s | 500 it (not converged), 8.7 s | 6.16e-2 / 4.63e-1 |
+| 0.01 | 15 it, 0.25 s | 500 it (not converged), 9.0 s | 1.03e-1 / 5.31e-1 |
 
 Matérn (tau = 3 in d = 1), eps_x = 4, eps_t = 8:
 
-| nu | full (z~0 = 0) | Armijo (z~0 = 0) | Armijo (z~0 = linear recovery) | rel. L2 error |
-|---|---|---|---|---|
-| 0.1  | 6 it, 0.17 s | 6 it, 0.18 s | 5 it, 0.16 s | 1.76e-2 |
-| 0.05 | 11 it, 0.29 s | 9 it, 0.24 s | 8 it, 0.23 s | 9.56e-2 |
-| 0.02 | 21 it, 0.55 s | 17 it, 0.43 s | 16 it, 0.43 s | 3.80e-1 |
-| 0.01 | 34 it, 0.83 s | 26 it, 0.64 s | 26 it, 0.73 s | 5.48e-1 |
+| nu | full | Armijo | rel. L2 error (both) |
+|---|---|---|---|
+| 0.1  | 6 it, 0.11 s | 6 it, 0.11 s | 1.76e-2 |
+| 0.05 | 11 it, 0.19 s | 9 it, 0.15 s | 9.56e-2 |
+| 0.02 | 21 it, 0.33 s | 17 it, 0.27 s | 3.80e-1 |
+| 0.01 | 34 it, 0.51 s | 26 it, 0.40 s | 5.48e-1 |
 
-With the Matérn generator Armijo from z~ = 0 needs no long sequence of short steps, but the
-wider kernels (eps_x = 4, chosen for nu = 0.1) resolve the steep fronts at small nu poorly on
-this grid.
+With the Matérn generator both strategies reach the same minimizer (relative distance of z~
+below 1e-6), and the error is limited by the discretization: the wide kernels (eps_x = 4, chosen
+for nu = 0.1) resolve the steep fronts at small nu poorly on this grid. For the Gaussian, from
+z~ = 0 the merit along the first Gauss–Newton direction drops by at most 4–9 % (at alpha ~
+0.03–0.07) and is 1e3–1e4 times Phi(0) at alpha = 1 (Phi is quartic along a line because P~ is
+quadratic). Armijo therefore accepts only short steps and does not converge within 500
+iterations for nu <= 0.05, while full steps pass through merit values up to 1e11 and converge
+in 7–15 iterations.
 
-All runs that converge reach the same minimizer (relative distance of z~ below 1e-6); the error
-column is the same for every strategy and is limited by the discretization. For the Gaussian, from z~ = 0 the merit along
-the Gauss–Newton direction drops by at most 4–9 % (at alpha ~ 0.03–0.07) and is 1e3–1e4 times
-Phi(0) at alpha = 1 (Phi is quartic along a line because P~ is quadratic). Armijo therefore accepts
-only short steps (median alpha ~ 1e-3 at nu = 0.02), while full steps pass through merit values
-up to 1e11 and still converge. Starting Armijo from the linear recovery avoids this.
-(The 540–3221 iteration counts come from `max_iter = 20000`; the default cap of 500 stops earlier.)
+#### Stopping rule (`gn_merit_stop_comparison.py`)
+
+Only the Armijo mode of `optimal_recovery.gauss_newton` stops with `converged_merit`; full
+steps stop only on `||Delta|| <= tol (1 + ||z~||)`. Giving full steps the same merit-based stop
+(a copy of the solver in the script; the core solver is unchanged) shows that the smaller
+Armijo iteration counts above come from the stopping rule, not from the line search:
+
+| Case | full | full + merit stop | Armijo |
+|---|---|---|---|
+| Burgers 31 x 15, Matérn, nu = 0.05 / 0.02 / 0.01 | 11 / 21 / 34 | 9 / 17 / 27 | 9 / 17 / 26 |
+| Burgers 31 x 15, Gaussian, nu = 0.1 / 0.05 / 0.02 / 0.01 | 7 / 8 / 11 / 15 | 5 / 7 / 9 / 12 | 45 / 500* / 500* / 500* |
+| Chen et al., Matérn, uniform / random | 13 / 23 | 10 / 9 | 10 / 9 |
+| Chen et al., Gaussian, random | 7 | 7 | 50* |
+| Chen et al., Gaussian, uniform | 50* (error 9.2e-2) | 50* (9.2e-2) | 50* (1.14e-1) |
+| Taylor–Green, `phi I`, Gaussian / Matérn | 6 / 4 | 5 / 3 | 5 / 3 |
+| Taylor–Green, `Phi_div`, Gaussian / Matérn | 4 / 4 | 4 / 3 | 4 / 3 |
+
+(Iterations; * = stopped at `max_iter`.) Wherever Armijo had fewer iterations, it accepted
+alpha = 1 in every step (two backtracking steps at Matérn nu = 0.02 and 0.01), so its iterates
+equal the full-step iterates. With the same stopping rule Armijo never gives a smaller error
+and saves at most one iteration (Matérn nu = 0.01). All converged runs agree to 3e-5 in z~.
+
+#### When full steps fail (`burgers_full_step_failure.py`, `burgers_armijo_safeguard.py`)
+
+On the default grids full steps never failed. On a coarse 16 x 8 grid they can: with the Gaussian,
+eps_x = 7, eps_t = 3, u(0, x) = -sin(pi x) and nu = 0.02 (`burgers_armijo_safeguard.py`), the first
+full step raises Phi from 3.7e3 to 2.8e7, and the iteration ends in a 2-cycle (Phi alternating
+between 323717.69 and 323722.29, ||Delta|| = 16.98) with relative error 3.1e-1, also with the merit
+stop and after 2000 iterations. Armijo converges to Phi = 14.45 in 145 iterations with error
+7.7e-2. Near the minimizer Armijo accepts alpha = 0.5, i.e. the full step overshoots by about a
+factor 2 (a large-residual effect), which explains both the cycle of full steps and the linear
+convergence of Armijo. The scan in `burgers_full_step_failure.py` (amplitude A of
+u(0, x) = -A sin(pi x), nu, grid, generator; reference by the scaling A u(A t, x) of the
+Cole–Hopf solution with viscosity nu / A) finds similar 2-cycles for the Gaussian on the 16 x 8
+grid with A = 2, 4 and nu = 0.02, but there both strategies have errors near 60–70 %.
 
 Notes. Gaussian Gram matrices become numerically singular for small shape
 parameters or fine grids (Cholesky then fails with a message); the Matérn Gram matrices are
 much better conditioned at the same points. The divergence-free
 Gram matrix is markedly worse conditioned than the diagonal one at the same points.
 An optional relative `nugget` regularization exists but is off in all reported runs.
-Started from `z~ = 0`, Armijo-damped Gauss–Newton can need many short steps
-(Burgers: ~45 at the default setting), whereas full steps pass through large merit
-values and converge in a few iterations; both reach the same minimizer.
+Started from `z~ = 0`, Armijo-damped Gauss–Newton can need many short steps with the
+Gaussian (Burgers: 45 at the default setting, no convergence within 500 for nu <= 0.05),
+whereas full steps pass through large merit values and converge in a few iterations; on
+coarse grids full steps can instead end in a 2-cycle where Armijo converges (see above).
 The Armijo mode also stops with `converged_merit` when the predicted decrease is below
 the floating-point resolution of the merit function.

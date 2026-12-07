@@ -32,7 +32,7 @@ from optimal_recovery import gauss_newton_step
 
 # ============================== settings =================================
 viscosities = [0.1, 0.05, 0.02, 0.01]
-strategies = ["full", "armijo", "armijo_linear"]   # see the docstring
+strategies = ["full", "armijo"]   # see the docstring ("armijo_linear" available, off: z~^(0) = 0 only)
 max_iter = 500           # maximal number of Gauss--Newton iterations k_max
 # The discretization and kernels (n_space, n_time, generators, shape_parameters, tol,
 # grids) are taken from the settings block of burgers_1d.py.
