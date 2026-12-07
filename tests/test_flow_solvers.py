@@ -1,4 +1,5 @@
-"""Tests for the Stokes collocation and the Navier--Stokes / Burgers recovery."""
+"""Tests for the Stokes collocation and the Navier--Stokes / Burgers recovery
+(Gaussian generator, and the Matern generator of minimal order where marked)."""
 
 import numpy as np
 import pytest
@@ -22,27 +23,28 @@ def zeros2(X):
     return np.zeros((len(X), 2))
 
 
-def ns_kernel(kind, ex=3.0, et=2.0, nu=NU, d=2, pressure=True):
-    vk = K.make_velocity_kernel(kind, K.GaussianProfile(d, ex))
-    pk = K.RadialScalarKernel(K.GaussianProfile(d, ex)) if pressure else None
-    return K.VelocityPressureKernel(vk, pk, K.Gaussian(dim=1, ep=et), nu=nu)
+def ns_kernel(kind, ex=3.0, et=2.0, nu=NU, d=2, pressure=True, gen="Gaussian"):
+    vk = K.make_velocity_kernel(kind, K.make_profile(gen, d, ex))
+    pk = K.RadialScalarKernel(K.make_profile(gen, d, ex)) if pressure else None
+    return K.VelocityPressureKernel(vk, pk, K.make_profile(gen, 1, et), nu=nu)
 
 
-def small_ns(kind, div="all", nx=5, nt=3):
+def small_ns(kind, div="all", nx=5, nt=3, gen="Gaussian"):
     XL, XB, X0 = grids.space_time_cylinder([0, 0], [1, 1], nx, nt, 1.0)
     XD = None
     if kind == "diagonal":
         XD = XL if div == "all" else XL[::2]          # 'partial': omission only at every other point
-    m = NavierStokesRecovery(ns_kernel(kind), zeros2, tg_velocity, tg_velocity, XL, XB, X0,
-                             divergence_points=XD)
+    ker = ns_kernel(kind, gen=gen) if gen == "Gaussian" else ns_kernel(kind, ex=2.0, et=4.0, gen=gen)
+    m = NavierStokesRecovery(ker, zeros2, tg_velocity, tg_velocity, XL, XB, X0, divergence_points=XD)
     return m.assemble()
 
 
-def small_burgers(nx=9, nt=4):
+def small_burgers(nx=9, nt=4, gen="Gaussian"):
     XL, XB, X0 = grids.space_time_cylinder([-1], [1], nx, nt, 1.0)
     z1 = lambda X: np.zeros((len(X), 1))
     u0 = lambda X: -np.sin(np.pi * X[:, 1:2])
-    ker = ns_kernel("diagonal", ex=4.0, et=3.0, d=1, pressure=False)
+    ex, et = (4.0, 3.0) if gen == "Gaussian" else (3.0, 6.0)
+    ker = ns_kernel("diagonal", ex=ex, et=et, d=1, pressure=False, gen=gen)
     return NavierStokesRecovery(ker, z1, z1, u0, XL, XB, X0).assemble()
 
 
@@ -51,6 +53,9 @@ CASES = {
     "diagonal_all": lambda: small_ns("diagonal", "all"),
     "diagonal_partial": lambda: small_ns("diagonal", "partial"),
     "burgers": small_burgers,
+    "divfree_matern": lambda: small_ns("divfree", gen="Matern"),
+    "diagonal_partial_matern": lambda: small_ns("diagonal", "partial", gen="Matern"),
+    "burgers_matern": lambda: small_burgers(gen="Matern"),
 }
 
 
@@ -72,6 +77,7 @@ def test_space_time_sets_are_disjoint():
 @pytest.mark.parametrize("case", list(CASES))
 def test_dimensions_after_gradient_removal(case):
     m = CASES[case]()
+    case = case.removesuffix("_matern")              # the generator does not change the structure
     d, NL = m.d, m.NL
     nB, nB0 = len(m.g["B"].points), len(m.g["B0"].points)
     ND = len(m.g["D"].points) if "D" in m.g else 0
@@ -191,7 +197,7 @@ def test_first_navier_stokes_solve_is_unsteady_stokes():
 # ---------------------------------------------------------------------------
 # Solvers
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("case", ["divfree", "diagonal_all", "burgers"])
+@pytest.mark.parametrize("case", ["divfree", "diagonal_all", "burgers", "divfree_matern", "burgers_matern"])
 def test_full_and_armijo_reach_the_same_feasible_minimizer(case):
     m = CASES[case]()
     res_full = m.solve(mode="full", tol=1e-10, max_iter=60)
@@ -246,10 +252,11 @@ def stokes_pressure(X):
     return 60 * X[:, 0] ** 2 * X[:, 1] - 20 * X[:, 1] ** 3
 
 
+@pytest.mark.parametrize("gen, ep_u, ep_p", [("Gaussian", 3.0, 3.0), ("Matern", 0.5, 2.0)])
 @pytest.mark.parametrize("kind", ["diagonal", "divfree"])
-def test_stationary_stokes(kind):
-    vk = K.make_velocity_kernel(kind, K.GaussianProfile(2, 3.0))
-    ker = K.VelocityPressureKernel(vk, K.RadialScalarKernel(K.GaussianProfile(2, 3.0)), None, nu=1.0)
+def test_stationary_stokes(kind, gen, ep_u, ep_p):
+    vk = K.make_velocity_kernel(kind, K.make_profile(gen, 2, ep_u))
+    ker = K.VelocityPressureKernel(vk, K.RadialScalarKernel(K.make_profile(gen, 2, ep_p)), None, nu=1.0)
     XL = grids.box_interior_grid([0, 0], [1, 1], 11)
     XB = grids.box_boundary_grid([0, 0], [1, 1], 11)
     m = StokesCollocation(ker, zeros2, stokes_exact, XL, XB,

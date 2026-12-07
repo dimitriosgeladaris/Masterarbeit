@@ -7,50 +7,92 @@ or the s-derivative representation used in src/kernels.py. The divergence-free
 W uses the thesis' closed form (Proposition "Projected kernel for radial
 functions" with h from Table "div_free_radial_h"):
     W = (phi - h) I + (d h - phi) z z^T / r^2.
+Generators (for phi_u, phi_p and the temporal factor psi, as in the thesis):
+    'gauss'  : phi(r) = exp(-(ep r)^2),
+    'matern' : phi(r) = c_tau sqrt(pi/2) exp(-ep r) ((ep r)^2 + 3 ep r + 3), tau = (d+5)/2
+               (Example "Explicit Matern profiles"; d = 1 for psi).
 """
 
 import functools
 
+import mpmath
 import numpy as np
 import sympy as sp
 
+# c_tau sqrt(pi/2) for tau = (d+5)/2: d = 1: 1/8 sqrt(pi/2), d = 2: 1/15, d = 3: 1/48 sqrt(pi/2).
+_MATERN_CONSTANT = {1: sp.sqrt(sp.pi / 2) / 8, 2: sp.Rational(1, 15), 3: sp.sqrt(sp.pi / 2) / 48}
 
-def _gauss_h(d, a, s):
-    """Radial average h for phi = exp(-a s), s = r^2 (thesis table, scaled)."""
-    if d == 2:
-        return (1 - sp.exp(-a * s)) / (2 * a * s)
-    if d == 3:
-        r = sp.sqrt(a * s)
-        return sp.sqrt(sp.pi) * sp.erf(r) / (4 * r ** 3) - sp.exp(-r ** 2) / (2 * r ** 2)
+
+class Radius(sp.Function):
+    """r = sqrt(a_1^2 + ... + a_n^2) of the arguments, with d r / d a_k = a_k / r (chain rule).
+
+    Same derivatives as sqrt(sum a_k^2) without sympy's simplification of nested powers
+    (much faster for the Matern generator), and r(t - t') = |t - t'| without DiracDelta.
+    """
+
+    def fdiff(self, argindex=1):
+        return self.args[argindex - 1] / self
+
+
+# Evaluated in 40-digit arithmetic (mpmath): the closed forms of h cancel at small r.
+_MODULES = [{"Radius": lambda *a: mpmath.sqrt(mpmath.fsum(v * v for v in a))}, "mpmath"]
+
+
+def _rational(v):
+    return sp.Rational(v).limit_denominator(10 ** 6)
+
+
+def generator(name, ep, s, r, d):
+    """phi with shape parameter ep, given s = |z|^2 and r = |z| (sympy expressions)."""
+    if name == "gauss":
+        return sp.exp(-_rational(ep) ** 2 * s)
+    if name == "matern":
+        u = _rational(ep) * r
+        return _MATERN_CONSTANT[d] * sp.exp(-u) * (u ** 2 + 3 * u + 3)
+    raise ValueError(name)
+
+
+def radial_average(name, ep, s, r, d):
+    """h of eq. (div_free_radial_h) from Table "div_free_radial_h" (r replaced by ep r)."""
+    u = _rational(ep) * r
+    if name == "gauss" and d == 2:
+        return (1 - sp.exp(-_rational(ep) ** 2 * s)) / (2 * _rational(ep) ** 2 * s)
+    if name == "gauss" and d == 3:
+        return sp.sqrt(sp.pi) * sp.erf(u) / (4 * u ** 3) - sp.exp(-u ** 2) / (2 * u ** 2)
+    if name == "matern" and d == 2:
+        return (1 - sp.exp(-u) * (1 + u + 2 * u ** 2 / 5 + u ** 3 / 15)) / u ** 2
+    if name == "matern" and d == 3:
+        return sp.sqrt(sp.pi / 2) * (1 - sp.exp(-u) * (1 + u + u ** 2 / 2 + 7 * u ** 3 / 48
+                                                        + u ** 4 / 48)) / u ** 3
     raise ValueError("closed form h only for d = 2, 3")
 
 
 @functools.lru_cache(maxsize=None)
-def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True):
+def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True, gen="gauss"):
     """Return a function entry(A, X_row, C, X_col) -> dense block computed symbolically."""
     t, tp = sp.symbols("t tp", real=True)
     x = sp.symbols(f"x1:{d + 1}", real=True)
     y = sp.symbols(f"y1:{d + 1}", real=True)
     z = [x[i] - y[i] for i in range(d)]
     s = sum(zi ** 2 for zi in z)
-    au, ap = sp.Rational(ep_u).limit_denominator(10 ** 6) ** 2, sp.Rational(ep_p).limit_denominator(10 ** 6) ** 2
-    phi = sp.exp(-au * s)
+    r = Radius(*z)
+    phi = generator(gen, ep_u, s, r, d)
     if kind == "diagonal":
         W = [[phi if i == l else sp.Integer(0) for l in range(d)] for i in range(d)]
     else:
-        h = _gauss_h(d, au, s)
+        h = radial_average(gen, ep_u, s, r, d)
         W = [[(phi - h) * (1 if i == l else 0) + (d * h - phi) * z[i] * z[l] / s for l in range(d)]
              for i in range(d)]
     has_time = ep_t is not None
-    psi = sp.exp(-sp.Rational(ep_t).limit_denominator(10 ** 6) ** 2 * (t - tp) ** 2) if has_time else sp.Integer(1)
+    psi = generator(gen, ep_t, (t - tp) ** 2, Radius(t - tp), 1) if has_time else sp.Integer(1)
     Kv = [[psi * W[i][l] for l in range(d)] for i in range(d)]
-    Kp = psi * sp.exp(-ap * s) if pressure else None
-    nu_s = sp.Rational(nu).limit_denominator(10 ** 6)
+    Kp = psi * generator(gen, ep_p, s, r, d) if pressure else None
+    nu_s = _rational(nu)
 
     def ops(ftype, first):
         """List of (coef, ('u', i) | ('p',), derivative operator) for a functional."""
         tv, xv = (t, x) if first else (tp, y)
-        lap = lambda e: sum(sp.diff(e, xv[k], 2) for k in range(d))
+        lap = lambda e: sum(sp.diff(sp.diff(e, xv[k]), xv[k]) for k in range(d))
         out = []
         if ftype == "V":
             return [[(1, ("u", i), lambda e: e)] for i in range(d)]
@@ -96,7 +138,7 @@ def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True):
                                 continue
                             e += cr_ * cc_ * op_r(op_c(base))
                     exprs.append(e)
-            cache[(A, C)] = (len(rows), len(cols), sp.lambdify(args, exprs, "numpy", cse=True))
+            cache[(A, C)] = (len(rows), len(cols), sp.lambdify(args, exprs, _MODULES, cse=True))
         return cache[(A, C)]
 
     def entry(A, X_row, C, X_col):
@@ -107,7 +149,9 @@ def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True):
             for q, pc in enumerate(X_col):
                 trow, xrow = (pr[0], pr[1:]) if has_time else (0.0, pr)
                 tcol, xcol = (pc[0], pc[1:]) if has_time else (0.0, pc)
-                vals = np.array(fn(trow, *xrow, tcol, *xcol), dtype=float).reshape(nr, nc)
+                with mpmath.workdps(40):
+                    vals = fn(*[mpmath.mpf(float(v)) for v in (trow, *xrow, tcol, *xcol)])
+                    vals = np.array([float(v) for v in vals], dtype=float).reshape(nr, nc)
                 out[j * nr:(j + 1) * nr, q * nc:(q + 1) * nc] = vals
         return out
 

@@ -1,5 +1,5 @@
 """Independent symbolic reference for src/differential_kernel.py (copy of symbolic_reference.py
-extended by the differential kernel, Wendland generators and the functionals A, Q).
+extended by the differential kernel and the functionals A, Q).
 
 The kernel K((t,x),(t',x')) = psi(t-t') diag(W(x-x'), phi_p(x-x')) is written in
 the variables (t, x) and (t', y) and each functional is applied *literally* to
@@ -10,71 +10,65 @@ functions" with h from Table "div_free_radial_h"):
     W = (phi - h) I + (d h - phi) z z^T / r^2.
 The differential kernel (Wendland 2009) is differentiated literally:
     W = (-Delta I + grad grad^T) phi.
-The generator is the Gaussian or a Wendland function phi_{l,k} (polynomial in
-r = sqrt(s) inside the support; points must then lie within the support).
+The generators are those of symbolic_reference.py: 'gauss' or 'matern' (minimal order
+(d+5)/2), plus 'matern_diff': the velocity generator is the Matern function of order (d+7)/2,
+    phi(r) = c_tau sqrt(pi/2) exp(-r) (r^3 + 6 r^2 + 15 r + 15),   c_tau = 2^(1-tau) / Gamma(tau),
+while the pressure and the temporal factor stay 'matern' (as in differential_kernel.build_kernel).
 """
 
 import functools
 
+import mpmath
 import numpy as np
 import sympy as sp
 
-
-def _gauss_h(d, a, s):
-    """Radial average h for phi = exp(-a s), s = r^2 (thesis table, scaled)."""
-    if d == 2:
-        return (1 - sp.exp(-a * s)) / (2 * a * s)
-    if d == 3:
-        r = sp.sqrt(a * s)
-        return sp.sqrt(sp.pi) * sp.erf(r) / (4 * r ** 3) - sp.exp(-r ** 2) / (2 * r ** 2)
-    raise ValueError("closed form h only for d = 2, 3")
+from symbolic_reference import Radius, generator, radial_average, _rational, _MODULES
 
 
-def _generator(name, a, s, d):
-    """phi(s) for 'gauss' (a = ep^2) or ('wendland', k) (a = ep^2, inside the support)."""
-    if name == "gauss":
-        return sp.exp(-a * s)
-    _, k = name
-    l = d // 2 + k + 1
-    r = sp.symbols("r")
-    p = (1 - r) ** l
-    for _ in range(k):
-        t = sp.symbols("t")
-        p = sp.integrate(t * p.subs(r, t), (t, r, 1))
-    p = sp.expand(p / p.subs(r, 0))
-    return p.subs(r, sp.sqrt(a * s))
+def velocity_generator(gen, ep, s, r, d):
+    """phi_u: 'matern_diff' is the Matern function of order (d+7)/2, else symbolic_reference.generator."""
+    if gen == "matern_diff":
+        tau = sp.Rational(d + 7, 2)
+        u = _rational(ep) * r
+        const = 2 ** (1 - tau) / sp.gamma(tau) * sp.sqrt(sp.pi / 2)
+        return const * sp.exp(-u) * (u ** 3 + 6 * u ** 2 + 15 * u + 15)
+    return generator(gen, ep, s, r, d)
+
+
+def _family(gen):
+    """Generator of phi_p and psi: 'matern_diff' -> 'matern'."""
+    return "matern" if gen == "matern_diff" else gen
 
 
 @functools.lru_cache(maxsize=None)
-def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True, generator="gauss"):
+def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True, gen="gauss"):
     """Return a function entry(A, X_row, C, X_col) -> dense block computed symbolically."""
     t, tp = sp.symbols("t tp", real=True)
     x = sp.symbols(f"x1:{d + 1}", real=True)
     y = sp.symbols(f"y1:{d + 1}", real=True)
     z = [x[i] - y[i] for i in range(d)]
     s = sum(zi ** 2 for zi in z)
-    au, ap = sp.Rational(ep_u).limit_denominator(10 ** 6) ** 2, sp.Rational(ep_p).limit_denominator(10 ** 6) ** 2
-    phi = _generator(generator, au, s, d)
+    r = Radius(*z)
+    phi = velocity_generator(gen, ep_u, s, r, d)
     if kind == "diagonal":
         W = [[phi if i == l else sp.Integer(0) for l in range(d)] for i in range(d)]
     elif kind == "divfree_diff":
-        lap_phi = sum(sp.diff(phi, x[k], 2) for k in range(d))
-        W = [[sp.diff(phi, x[i], x[l]) - (lap_phi if i == l else 0) for l in range(d)] for i in range(d)]
+        lap_phi = sum(sp.diff(sp.diff(phi, x[k]), x[k]) for k in range(d))
+        W = [[sp.diff(sp.diff(phi, x[i]), x[l]) - (lap_phi if i == l else 0) for l in range(d)] for i in range(d)]
     else:
-        assert generator == "gauss", "closed-form h only for the Gaussian"
-        h = _gauss_h(d, au, s)
+        h = radial_average(gen, ep_u, s, r, d)
         W = [[(phi - h) * (1 if i == l else 0) + (d * h - phi) * z[i] * z[l] / s for l in range(d)]
              for i in range(d)]
     has_time = ep_t is not None
-    psi = sp.exp(-sp.Rational(ep_t).limit_denominator(10 ** 6) ** 2 * (t - tp) ** 2) if has_time else sp.Integer(1)
+    psi = generator(_family(gen), ep_t, (t - tp) ** 2, Radius(t - tp), 1) if has_time else sp.Integer(1)
     Kv = [[psi * W[i][l] for l in range(d)] for i in range(d)]
-    Kp = psi * _generator(generator, ap, s, d) if pressure else None
-    nu_s = sp.Rational(nu).limit_denominator(10 ** 6)
+    Kp = psi * generator(_family(gen), ep_p, s, r, d) if pressure else None
+    nu_s = _rational(nu)
 
     def ops(ftype, first):
         """List of (coef, ('u', i) | ('p',), derivative operator) for a functional."""
         tv, xv = (t, x) if first else (tp, y)
-        lap = lambda e: sum(sp.diff(e, xv[k], 2) for k in range(d))
+        lap = lambda e: sum(sp.diff(sp.diff(e, xv[k]), xv[k]) for k in range(d))
         out = []
         if ftype == "V":
             return [[(1, ("u", i), lambda e: e)] for i in range(d)]
@@ -124,7 +118,7 @@ def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True, generator="gauss"):
                                 continue
                             e += cr_ * cc_ * op_r(op_c(base))
                     exprs.append(e)
-            cache[(A, C)] = (len(rows), len(cols), sp.lambdify(args, exprs, "numpy", cse=True))
+            cache[(A, C)] = (len(rows), len(cols), sp.lambdify(args, exprs, _MODULES, cse=True))
         return cache[(A, C)]
 
     def entry(A, X_row, C, X_col):
@@ -135,7 +129,9 @@ def reference(d, kind, ep_u, ep_p, ep_t, nu, pressure=True, generator="gauss"):
             for q, pc in enumerate(X_col):
                 trow, xrow = (pr[0], pr[1:]) if has_time else (0.0, pr)
                 tcol, xcol = (pc[0], pc[1:]) if has_time else (0.0, pc)
-                vals = np.array(fn(trow, *xrow, tcol, *xcol), dtype=float).reshape(nr, nc)
+                with mpmath.workdps(40):
+                    vals = fn(*[mpmath.mpf(float(v)) for v in (trow, *xrow, tcol, *xcol)])
+                    vals = np.array([float(v) for v in vals], dtype=float).reshape(nr, nc)
                 out[j * nr:(j + 1) * nr, q * nc:(q + 1) * nc] = vals
         return out
 

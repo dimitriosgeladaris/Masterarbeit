@@ -13,6 +13,18 @@ The joint kernel is `K((t,x),(t',x')) = psi(t-t') diag(W(x-x'), phi_p(x-x'))` wi
 Stationary problems use `psi = 1`; `pressure=None` removes the pressure (Burgers,
 used as a 1D test case of the Navier–Stokes recovery).
 
+All factors (`phi_u`, `phi_p` and `psi`) use one of the two radial generators of the thesis
+(Table `div_free_radial_h`), with a shape parameter `r -> ep r`:
+
+* **Gaussian** `phi(r) = exp(-r^2)` (Example `ex:div_free_gaussian`);
+* **Matérn of minimal order** `tau = (d+5)/2` (Example `ex:div_free_matern`), Bessel order 5/2:
+  `phi(r) = c_tau sqrt(pi/2) exp(-r) (r^2 + 3r + 3)`, i.e. `exp(-r)(r^2+3r+3)/15` for d = 2,
+  `sqrt(pi/2) exp(-r)(r^2+3r+3)/48` for d = 3 and `sqrt(pi/2) exp(-r)(r^2+3r+3)/8` for d = 1
+  (temporal factor, Burgers). It is C^4, exactly what the momentum x momentum blocks need.
+
+Every example runs both generators (setting `generators`, shape parameters per generator in
+`shape_parameters`) and writes its figures with the suffix `_gaussian` / `_matern`.
+
 ## Repository layout
 
 ```
@@ -20,13 +32,16 @@ used as a 1D test case of the Navier–Stokes recovery).
 ├── requirements.txt
 ├── thesis.tex
 ├── src/
-│   ├── kernels.py            temporal kernels psi (Gaussian, IMQ, Matern_7_2, Wendland_C6),
-│   │                         radial generators, DiagonalVelocityKernel, DivergenceFreeVelocityKernel,
+│   ├── kernels.py            radial generators GaussianProfile, MaternProfile (also used as the
+│   │                         temporal factor psi, dim = 1), DiagonalVelocityKernel, DivergenceFreeVelocityKernel,
 │   │                         RadialScalarKernel, VelocityPressureKernel.block(row_type, X, col_type, Y)
 │   │                         (types L momentum, V value, D divergence, G gradient, P pressure)
 │   ├── grids.py              equidistant box / space–time cylinder grids
 │   ├── optimal_recovery.py   functional groups, Gram assembly, SPD (Cholesky) solver,
 │   │                         Gauss–Newton (modes 'full' and 'armijo')
+│   ├── differential_kernel.py  Wendland's differential kernel Phi_diff[phi] (comparison only),
+│   │                         its Matérn generator of order (d+7)/2 (DifferentialMaternProfile),
+│   │                         evaluation functionals A = Delta u, Q = grad p
 │   ├── stokes.py             StokesCollocation (stationary and unsteady Stokes)
 │   └── navier_stokes.py      NavierStokesRecovery (Navier–Stokes, and Burgers for d = 1)
 ├── examples/                 one runnable file per experiment
@@ -34,6 +49,8 @@ used as a 1D test case of the Navier–Stokes recovery).
 │   ├── navier_stokes_2d_taylor_green.py
 │   ├── burgers_1d.py
 │   ├── burgers_gn_comparison.py
+│   ├── burgers_chen.py       Burgers setting of Chen et al. (2021), full steps vs. Armijo
+│   ├── stokes_kernel_comparison.py  Phi_diff vs. Phi_div vs. phi I on Wendland's Stokes problem
 │   ├── burgers_reference.py  Cole–Hopf reference + accuracy check
 │   ├── flow_model.py         shared driver (kernels, Gauss–Newton runs, error measures)
 │   ├── flow_plots.py         figures and videos
@@ -55,20 +72,40 @@ Videos are written as MP4 if ffmpeg is installed, otherwise as GIF.
 Kernel derivatives are written in `s = |z|^2` (`phi(z) = f(s)`); all derivative
 tensors are polynomials in `z` with coefficients `f^(k)(s)`, so the coincident-point
 limits (also for `t != t'`) are exact without case distinctions. The temporal factor
-enters only through `K_AC = psi K^S_AC + [A=L] psi' K^S_VC - [C=L] psi' K^S_AV - [A=L][C=L] psi'' K^S_VV`,
-reusing the spatial Stokes blocks `K^S`. Currently the Gaussian is the available spatial generator;
-the temporal factor can be a Gaussian, IMQ, Matérn-7/2 or Wendland C6 kernel (`kernel_time`).
+`psi(theta) = f_t(theta^2)` enters only through
+`K_AC = psi K^S_AC + [A=L] psi' K^S_VC - [C=L] psi' K^S_AV - [A=L][C=L] psi'' K^S_VV`,
+reusing the spatial Stokes blocks `K^S`.
+
+For the Matérn generator `f^(k)(s) = 2^-k D^k phi` (`D = (1/r) d/dr`) is evaluated in closed
+form; for `k >= 3` it is singular at `s = 0`, but it multiplies monomials in `z` that vanish
+there for every derivative tensor of order `<= 4`, which gives the exact limits. The radial
+average `h` and its s-derivatives are `q^(k)(s) = int_0^1 t^(d-1+2k) f^(k)(s t^2) dt`, written
+with the regularized incomplete gamma function (equal to the thesis' `h_{7/2}`, `h_4`, without
+their cancellation at small `r`). Tensors that need more derivatives than the generator has
+(`kernels.RadialProfile.smoothness`) are refused at coincident points.
+
+Wendland's differential kernel `Phi_diff[phi] = (-Delta I + grad grad^T) phi` (comparison only,
+`src/differential_kernel.py`) needs six derivatives of `phi` in the Stokes momentum x momentum
+block, so the C^4 Matérn `(d+5)/2` cannot generate it. In the comparison it uses the Matérn
+function of order `(d+7)/2` instead (`DifferentialMaternProfile`, Bessel order 7/2, C^6):
+`phi(r) = c_tau sqrt(pi/2) exp(-r) (r^3 + 6r^2 + 15r + 15)`, i.e. `exp(-r)(r^3+6r^2+15r+15)/105`
+for d = 2. Then `Phi_diff[phi_{9/2}]` and `Phi_div[phi_{7/2}]` both have velocity native spaces
+of Sobolev order 7/2 (Wendland 2009, Corollary 3.5). The Gaussian family uses the same Gaussian
+for all three velocity kernels. The pressure `phi_p` is Matérn `(d+5)/2` (7/2 in 2D) for all three
+velocity kernels.
 
 ## Running
 
 ```bash
-python -m pytest tests -q                         # ~60 s
+python -m pytest tests -q                         # ~3 min
 cd examples
 python stokes_2d.py                               # both velocity kernels
 python burgers_1d.py                              # nu = 0.1, full steps and Armijo
 python navier_stokes_2d_taylor_green.py           # both kernels x both strategies
 python burgers_reference.py                       # reference accuracy check only
-python burgers_gn_comparison.py                   # Gauss–Newton strategies over nu (~1 min)
+python burgers_gn_comparison.py                   # Gauss–Newton strategies over nu (~2 min)
+python stokes_kernel_comparison.py                # Phi_diff / Phi_div / phi I (~3 min)
+python burgers_chen.py                            # Chen et al. setting (several minutes)
 ```
 
 Each file starts with a settings block (kernel, shape
@@ -79,14 +116,43 @@ an MP4 video of the solution (GIF if ffmpeg is not installed). Plot labels use t
 thesis notation: `s_M = (s_{u,M}, s_{p,M})` is the recovered velocity and pressure,
 `s^0_{p,M}` the pressure with its spatial mean removed, `u` and `p` the exact solution.
 
+Every name below exists twice, with the suffix `_gaussian` and `_matern`.
+
 | Example | Figures | Video |
 |---|---|---|
 | `stokes_2d.py` | `stokes_2d_solution` (speed/streamlines, pressure, points), `stokes_2d_errors` (velocity, pressure and divergence error maps, both kernels) | – (stationary) |
-| `burgers_1d.py` | `burgers_1d_solution` (space–time field, error map, snapshots vs. Cole–Hopf, l2 error over time), `burgers_1d_convergence` (merit, step norm, error, step length per iteration) | `burgers_1d_solution.mp4` (prediction vs. reference, error) |
-| `burgers_gn_comparison.py` | `burgers_gn_comparison_histories`, `burgers_gn_comparison_summary` (iterations/time/error over nu, merit along the first step) | `burgers_gn_comparison_solutions.mp4` (all viscosities) |
-| `navier_stokes_2d_taylor_green.py` | `tg_solution`, `tg_errors_time`, `tg_error_maps`, `tg_convergence` | `tg_solution.mp4` (velocity and pressure: prediction, exact, error) |
+| `burgers_1d.py` | `burgers_1d_solution` (space–time field, error map, snapshots vs. Cole–Hopf, l2 error over time), `burgers_1d_convergence` (merit, step norm, error, step length per iteration) | `burgers_1d_solution` (prediction vs. reference, error) |
+| `burgers_gn_comparison.py` | `burgers_gn_comparison_histories`, `burgers_gn_comparison_summary` (iterations/time/error over nu, merit along the first step) | `burgers_gn_comparison_solutions` (all viscosities) |
+| `navier_stokes_2d_taylor_green.py` | `tg_solution`, `tg_errors_time`, `tg_error_maps`, `tg_convergence` | `tg_solution` (velocity and pressure: prediction, exact, error) |
+| `burgers_chen.py` | `burgers_chen_comparison_<sampling>` (style of Chen et al., Figure 3) | – |
 
-### Gauss–Newton: full steps vs. Armijo (Burgers, 31 x 15 grid, eps_s = 10, eps_t = 8)
+`stokes_kernel_comparison.py` writes `stokes_kernel_comparison_{convergence,kernels,error_maps}.png`
+and the tables `stokes_kernel_comparison.md` (both generators in one file).
+
+### Results with both generators (default settings)
+
+Relative L2 errors on the evaluation grids (pressure with the mean removed):
+
+| Experiment | Gaussian | Matérn tau = (d+5)/2 |
+|---|---|---|
+| Stokes, n = 11, `phi I` / `Phi_div` (velocity) | 5.6e-3 / 1.1e-3 (eps = 3) | 3.0e-3 / 4.5e-4 (eps_u = 0.5, eps_p = 2) |
+| Stokes, `phi I` / `Phi_div` (pressure) | 3.0e-2 / 1.0e-2 | 1.8e-2 / 6.2e-3 |
+| Taylor–Green, `phi I` / `Phi_div` (velocity) | 5.2e-2 / 1.6e-2 (eps_t, eps_u, eps_p = 3, 5, 5) | 4.4e-2 / 1.2e-2 (6, 3, 6) |
+| Taylor–Green, `phi I` / `Phi_div` (pressure) | 1.5e-1 / 8.0e-2 | 2.0e-1 / 1.8e-1 |
+| Burgers nu = 0.1 (31 x 15 grid) | 1.16e-2 (eps_t, eps_x = 8, 10) | 1.76e-2 (8, 4) |
+| Chen et al. setting, nu = 0.02, uniform grid | 9.2e-2 (full steps, stopped at 50 it.) | 1.06e-1 (converged, 13 it.) |
+| Chen et al. setting, nu = 0.02, random points (paper) | 8.6e-4 (eps_x, eps_t = 20, 3) | 1.6e-2 (10, 8) |
+
+Kernel comparison (Wendland's Stokes problem, `stokes_kernel_comparison.md`). Matérn: `Phi_div[7/2]`
+and `Phi_diff[9/2]` (equal Sobolev order) behave almost identically. Both have observed orders of
+about 2.9 in `||e_u||_inf`, 3.3 in `||e_u||_2` and 1.5 in `||Delta e_u||_2` (Wendland's `h^(tau-2)`),
+and both stay factorizable up to h = 1/32. At h = 1/32, `||e_u||_inf` is 5.0e-4 for `Phi_div` and
+5.6e-4 for `Phi_diff`; `Phi_diff` is about 3 times better conditioned. Gaussian: all three kernels
+converge fast until the Gram matrices become singular beyond h = 1/12.
+
+### Gauss–Newton: full steps vs. Armijo (Burgers, 31 x 15 grid)
+
+Gaussian, eps_x = 10, eps_t = 8:
 
 | nu | full (z~0 = 0) | Armijo (z~0 = 0) | Armijo (z~0 = linear recovery) | rel. L2 error |
 |---|---|---|---|---|
@@ -95,8 +161,21 @@ thesis notation: `s_M = (s_{u,M}, s_{p,M})` is the recovered velocity and pressu
 | 0.02 | 11 it, 0.22 s | 3221 it, 72 s | 34 it, 0.6 s | 6.16e-2 |
 | 0.01 | 15 it, 0.28 s | 2821 it, 64 s | 23 it, 0.4 s | 1.03e-1 |
 
+Matérn (tau = 3 in d = 1), eps_x = 4, eps_t = 8:
+
+| nu | full (z~0 = 0) | Armijo (z~0 = 0) | Armijo (z~0 = linear recovery) | rel. L2 error |
+|---|---|---|---|---|
+| 0.1  | 6 it, 0.17 s | 6 it, 0.18 s | 5 it, 0.16 s | 1.76e-2 |
+| 0.05 | 11 it, 0.29 s | 9 it, 0.24 s | 8 it, 0.23 s | 9.56e-2 |
+| 0.02 | 21 it, 0.55 s | 17 it, 0.43 s | 16 it, 0.43 s | 3.80e-1 |
+| 0.01 | 34 it, 0.83 s | 26 it, 0.64 s | 26 it, 0.73 s | 5.48e-1 |
+
+With the Matérn generator Armijo from z~ = 0 needs no long sequence of short steps, but the
+wider kernels (eps_x = 4, chosen for nu = 0.1) resolve the steep fronts at small nu poorly on
+this grid.
+
 All runs that converge reach the same minimizer (relative distance of z~ below 1e-6); the error
-column is the same for every strategy and is limited by the discretization. From z~ = 0 the merit along
+column is the same for every strategy and is limited by the discretization. For the Gaussian, from z~ = 0 the merit along
 the Gauss–Newton direction drops by at most 4–9 % (at alpha ~ 0.03–0.07) and is 1e3–1e4 times
 Phi(0) at alpha = 1 (Phi is quartic along a line because P~ is quadratic). Armijo therefore accepts
 only short steps (median alpha ~ 1e-3 at nu = 0.02), while full steps pass through merit values
@@ -104,7 +183,8 @@ up to 1e11 and still converge. Starting Armijo from the linear recovery avoids t
 (The 540–3221 iteration counts come from `max_iter = 20000`; the default cap of 500 stops earlier.)
 
 Notes. Gaussian Gram matrices become numerically singular for small shape
-parameters or fine grids (Cholesky then fails with a message); the divergence-free
+parameters or fine grids (Cholesky then fails with a message); the Matérn Gram matrices are
+much better conditioned at the same points. The divergence-free
 Gram matrix is markedly worse conditioned than the diagonal one at the same points.
 An optional relative `nugget` regularization exists but is off in all reported runs.
 Started from `z~ = 0`, Armijo-damped Gauss–Newton can need many short steps

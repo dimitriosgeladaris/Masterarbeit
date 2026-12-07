@@ -11,7 +11,11 @@ Reference solution: the polynomial solution
 The minimum-norm interpolant s_M = (s_{u,M}, s_{p,M}) is computed for the
 velocity kernels
     "diagonal": W = varphi_u I_2, incompressibility collocated at X_D = X_L,
-    "divfree" : W = Phi_div (projected divergence-free kernel), N_D = 0.
+    "divfree" : W = Phi_div (projected divergence-free kernel), N_D = 0,
+each with the radial generators of the thesis (varphi_u and varphi_p of the same family):
+    "Gaussian": phi(r) = exp(-(ep r)^2),
+    "Matern"  : Matern function of minimal order tau = (d+5)/2 = 7/2,
+                phi(r) = exp(-ep r) ((ep r)^2 + 3 ep r + 3) / 15.
 X_L are the interior and X_B the boundary points of an n x n grid. Errors are
 measured on an independent N_eval x N_eval grid; the pressure is unique only
 up to a constant, so its error uses s^0_{p,M} and p^0 (spatial mean removed).
@@ -31,10 +35,11 @@ from flow_model import grids, StokesCollocation
 
 # ============================== settings =================================
 velocity_kernel = "both"   # "diagonal" (W = varphi_u I_2), "divfree" (W = Phi_div) or "both"
+generators = ["Gaussian", "Matern"]   # radial generators of varphi_u and varphi_p (one run each)
 
-# Kernel shape parameters (Gaussian) of varphi_u and varphi_p.
-ep_space = 3.0
-ep_pressure = 3.0
+# Shape parameters of varphi_u and varphi_p for each generator.
+shape_parameters = {"Gaussian": dict(ep_space=3.0, ep_pressure=3.0),
+                    "Matern": dict(ep_space=0.5, ep_pressure=2.0)}
 
 n = 11                   # grid points per axis (interior points X_L: (n-2)^2)
 N_eval = 40              # evaluation-grid resolution for the errors
@@ -68,14 +73,14 @@ def collocation_points():
     return grids.box_interior_grid(lows, highs, n), grids.box_boundary_grid(lows, highs, n)
 
 
-def solve(kernel_name, X_L, X_B):
-    """Fit s_M for one velocity kernel."""
-    kernel = flow_model.build_kernel(kernel_name, 2, ep_space, nu, ep_pressure=ep_pressure)
+def solve(kernel_name, generator, X_L, X_B):
+    """Fit s_M for one velocity kernel and generator."""
+    kernel = flow_model.build_kernel(kernel_name, 2, nu=nu, generator=generator, **shape_parameters[generator])
     # Divergence functionals vanish for Phi_div, so they are only used for the diagonal kernel.
     X_D = X_L if kernel_name == "diagonal" else None
     start = time()
     model = StokesCollocation(kernel, f_func, u_exact, X_L, X_B, divergence_points=X_D).fit()
-    print(f"\nVelocity kernel '{kernel_name}': {len(model.b)} functionals, "
+    print(f"\nVelocity kernel '{kernel_name}', generator {generator}: {len(model.b)} functionals, "
           f"solve took {time() - start:.2f} seconds "
           f"(condition estimate of the scaled Gram matrix ~ {model.solver.cond_estimate:.2e}).")
     return model
@@ -100,7 +105,7 @@ def evaluate(model):
     return errors
 
 
-def plot(models, X_L, X_B):
+def plot(models, X_L, X_B, generator):
     """Predicted solution (divergence-free kernel if available) and error maps of all kernels."""
     x = np.linspace(domain["x_min"], domain["x_max"], N_pred)
     y = np.linspace(domain["y_min"], domain["y_max"], N_pred)
@@ -121,26 +126,31 @@ def plot(models, X_L, X_B):
             shown = (kernel_name, U.reshape(*shape, 2), P.reshape(shape))
 
     kernel_name, U, P = shown
-    fig = flow_plots.plot_stokes_solution(x, y, U, P, X_L, X_B, kernel_name)
-    flow_plots.finish(fig, "stokes_2d_solution", save_figures)
+    fig = flow_plots.plot_stokes_solution(x, y, U, P, X_L, X_B, kernel_name, generator)
+    flow_plots.finish(fig, flow_plots.figure_name("stokes_2d_solution", generator), save_figures)
 
+    eps = shape_parameters[generator]
     fig = flow_plots.plot_error_maps(
         x, y, rows,
         [r"$|s_{u,M} - u|$", r"$|s^0_{p,M} - p^0|$", r"$|\nabla\cdot s_{u,M}|$"],
-        rf"Stokes flow: absolute errors (n = {n}, $\varepsilon$ = {ep_space:g})",
+        rf"Stokes flow: absolute errors ({flow_plots.GENERATOR_LABEL[generator]}, n = {n}, "
+        rf"$\varepsilon_u$ = {eps['ep_space']:g}, $\varepsilon_p$ = {eps['ep_pressure']:g})",
         points=(X_L, X_B))
-    flow_plots.finish(fig, "stokes_2d_errors", save_figures)
+    flow_plots.finish(fig, flow_plots.figure_name("stokes_2d_errors", generator), save_figures)
 
 
 def run():
+    """Returns errors[generator][velocity kernel]."""
     X_L, X_B = collocation_points()
     flow_model.print_points(interior=len(X_L), boundary=len(X_B))
     kernel_names = ["diagonal", "divfree"] if velocity_kernel == "both" else [velocity_kernel]
-    models, errors = {}, {}
-    for kernel_name in kernel_names:
-        models[kernel_name] = solve(kernel_name, X_L, X_B)
-        errors[kernel_name] = evaluate(models[kernel_name])
-    plot(models, X_L, X_B)
+    errors = {}
+    for generator in generators:
+        models, errors[generator] = {}, {}
+        for kernel_name in kernel_names:
+            models[kernel_name] = solve(kernel_name, generator, X_L, X_B)
+            errors[generator][kernel_name] = evaluate(models[kernel_name])
+        plot(models, X_L, X_B, generator)
     return errors
 
 

@@ -10,7 +10,9 @@ Armijo backtracking.
 Setup of the paper, translated to burgers_1d.py:
   * kernel exp(-(x - x')^2 / sigma_1^2 - (t - t')^2 / sigma_2^2) with
     sigma = (1/20, 1/3), i.e. the Gaussian psi(t - t') varphi_u(x - x') of
-    flow_model.build_kernel with ep_space = 20 and ep_time = 3;
+    flow_model.build_kernel with ep_space = 20 and ep_time = 3 (generator "Gaussian").
+    The same comparison is also run with the Matern generator of minimal order of the
+    thesis, tau = (d+5)/2 = 3 in d = 1 (generator "Matern", own shape parameters);
   * about M = 2400 collocation points, selected by ``sampling``:
       "uniform"  the space--time grid of burgers_1d.py (n_space x n_time),
       "random"   as in the paper: M_interior points drawn uniformly from
@@ -27,8 +29,8 @@ The recovery itself is that of burgers_1d.py (functionals L^t = d_t - nu d_xx at
 X_{L^t}, values at X_B and X_{B_0}, convection unknowns u, u_x at X_{L^t}); the
 paper uses delta, d_t, d_x, d_xx with u_t eliminated instead.
 
-Output: one figure, examples/figures/burgers_chen_comparison_<sampling>.png, in
-the style of the paper's Figure 3.
+Output: one figure per generator, examples/figures/burgers_chen_comparison_<sampling>_<generator>.png,
+in the style of the paper's Figure 3.
 
 Run with:  python burgers_chen.py
 """
@@ -46,8 +48,10 @@ from burgers_reference import cole_hopf, check_reference
 
 # ============================== settings =================================
 nu = 0.02                # viscosity (paper: 0.02)
-ep_space = 20.0          # Gaussian shape parameter in x (paper: sigma_1 = 1/20)
-ep_time = 3.0            # Gaussian shape parameter in t (paper: sigma_2 = 1/3)
+generators = ["Gaussian", "Matern"]   # radial generators of psi and varphi_u (one run each)
+# Shape parameters in x and t. Gaussian: the paper's sigma_1 = 1/20, sigma_2 = 1/3.
+shape_parameters = {"Gaussian": dict(ep_space=20.0, ep_time=3.0),
+                    "Matern": dict(ep_space=10.0, ep_time=8.0)}
 nugget = 1e-10           # relative nugget of the Cholesky factor of K_Lambda (paper: eta = 1e-10)
 lin_nugget = 1e-10       # relative nugget of the linearized systems A K_Lambda A^T
 
@@ -118,9 +122,10 @@ def collocation_points():
     return X_L, X_B, X_B0
 
 
-def build_problem():
+def build_problem(generator):
     X_L, X_B, X_B0 = collocation_points()
-    kernel = flow_model.build_kernel("diagonal", 1, ep_space, nu, pressure=False, ep_time=ep_time)
+    kernel = flow_model.build_kernel("diagonal", 1, nu=nu, pressure=False, generator=generator,
+                                     **shape_parameters[generator])
     model = NavierStokesRecovery(kernel, zero, zero, u0_func, X_L, X_B, X_B0, nugget=nugget,
                                  lin_nugget=lin_nugget).assemble()
     return model, X_L, X_B, X_B0
@@ -150,10 +155,16 @@ def solve_tracked(model, strategy, points, u_ref):
 
 
 def run():
+    """Returns out[generator][strategy]."""
     if verify_reference:
         check_reference(nu)
+    return {generator: run_generator(generator) for generator in generators}
+
+
+def run_generator(generator):
+    print(f"\n=========================== generator {generator} ===========================")
     start = perf_counter()
-    model, interior, X_B, X_B0 = build_problem()
+    model, interior, X_B, X_B0 = build_problem(generator)
     boundary = np.vstack([X_B, X_B0])
     flow_model.print_points(interior=len(interior), boundary=len(X_B), initial=len(X_B0))
     print(f"Assembly and factorization: {perf_counter() - start:.1f} s")
@@ -181,8 +192,9 @@ def run():
               / np.linalg.norm(out["full"]["result"].z_tilde))
         print(f"\nRelative distance of z~ (armijo) to the full-step solution: {dz:.2e}")
 
-    fig = plot_comparison(t, x, U_ref, out, interior, boundary)
-    flow_plots.finish(fig, f"burgers_chen_comparison_{sampling}", save_figures)
+    fig = plot_comparison(t, x, U_ref, out, interior, boundary, generator)
+    flow_plots.finish(fig, flow_plots.figure_name(f"burgers_chen_comparison_{sampling}", generator),
+                      save_figures)
     return out
 
 
@@ -194,7 +206,7 @@ def _scientific_colorbar(fig, mappable, ax):
     cbar.update_ticks()
 
 
-def plot_comparison(t, x, U_ref, out, interior, boundary):
+def plot_comparison(t, x, U_ref, out, interior, boundary, generator):
     """Figure 3 of the paper with both strategies.
 
     (a) collocation points over the true solution, (b) loss history Phi, (c) relative
@@ -253,7 +265,10 @@ def plot_comparison(t, x, U_ref, out, interior, boundary):
                         else f"random points, seed {seed}")
         fig.suptitle(rf"Burgers' equation, $\nu$ = {nu:g}: full Gauss--Newton steps vs. Armijo backtracking "
                      rf"({points_label}, M = {len(interior) + len(boundary)}, "
-                     rf"$\varepsilon_x$ = {ep_space:g}, $\varepsilon_t$ = {ep_time:g}, nuggets {nugget:g} / {lin_nugget:g})")
+                     rf"{flow_plots.GENERATOR_LABEL[generator]}, "
+                     rf"$\varepsilon_x$ = {shape_parameters[generator]['ep_space']:g}, "
+                     rf"$\varepsilon_t$ = {shape_parameters[generator]['ep_time']:g}, "
+                     rf"nuggets {nugget:g} / {lin_nugget:g})")
     return fig
 
 

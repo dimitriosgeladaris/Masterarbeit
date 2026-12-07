@@ -1,9 +1,11 @@
 """
 Kernels for the Stokes, Navier--Stokes and Burgers recovery.
 
-* 1D radial kernels (Gaussian, IMQ, Matern_7_2, Wendland_C6) for the temporal
-  factor psi of the space--time product kernels; the radial profiles are adapted
-  from the kernel classes of Gabriele Santin.
+* Radial generators of the thesis (Table "div_free_radial_h"): the Gaussian
+  (Example "Gaussian") and the Matern function of minimal order tau = (d+5)/2
+  (Example "Explicit Matern profiles"). They are used for every factor of the
+  kernels: the velocity generator varphi_u, the pressure kernel varphi_p and the
+  temporal factor psi (the same family in dimension 1).
 * Matrix-valued velocity--pressure kernels K = psi(t - t') diag(W, varphi_p) and
   their collocation functionals (see below).
 
@@ -11,121 +13,10 @@ Dimitrios Geladaris 12/2026
 """
 
 from abc import ABC, abstractmethod
+from fractions import Fraction
 
 import numpy as np
 from scipy.special import gammainc, gamma as gamma_function
-
-
-# =============================================================================
-# Temporal factor psi(theta) = rbf(|theta|), theta = t - t'
-# =============================================================================
-class RadialTimeKernel(ABC):
-    """1D radial kernel psi(theta) = rbf(ep, |theta|) used as the temporal factor.
-
-    Subclasses give the radial profile ``rbf`` and its first two derivatives
-    ``rbf1``, ``rbf2`` with respect to r = |theta| (each a function of ep and r).
-    """
-
-    name = "abstract"
-
-    def __init__(self, dim=1, ep=1.0):
-        if dim != 1:
-            raise ValueError("The temporal factor psi is a 1D kernel (dim = 1).")
-        self.dim = 1
-        self.ep = ep
-
-    @staticmethod
-    @abstractmethod
-    def rbf(ep, r):
-        pass
-
-    @staticmethod
-    @abstractmethod
-    def rbf1(ep, r):
-        pass
-
-    @staticmethod
-    @abstractmethod
-    def rbf2(ep, r):
-        pass
-
-    def __str__(self):
-        return f"{self.name} [ep = {self.ep:.2e}]"
-
-
-class Gaussian(RadialTimeKernel):
-    """Gaussian psi(r) = exp(-(ep r)^2)."""
-
-    name = "gauss"
-
-    @staticmethod
-    def rbf(ep, r):
-        return np.exp(-(ep * r) ** 2)
-
-    @staticmethod
-    def rbf1(ep, r):
-        return -2 * ep ** 2 * r * np.exp(-(ep * r) ** 2)
-
-    @staticmethod
-    def rbf2(ep, r):
-        return (4 * ep ** 4 * r ** 2 - 2 * ep ** 2) * np.exp(-(ep * r) ** 2)
-
-
-class IMQ(RadialTimeKernel):
-    """Inverse multiquadric psi(r) = (1 + (ep r)^2)^(-1/2)."""
-
-    name = "imq"
-
-    @staticmethod
-    def rbf(ep, r):
-        return (1 + (ep * r) ** 2) ** (-1 / 2)
-
-    @staticmethod
-    def rbf1(ep, r):
-        return -ep ** 2 * r * (1 + (ep * r) ** 2) ** (-3 / 2)
-
-    @staticmethod
-    def rbf2(ep, r):
-        return ep ** 2 * (2 * ep ** 2 * r ** 2 - 1) * (1 + (ep * r) ** 2) ** (-5 / 2)
-
-
-class Matern_7_2(RadialTimeKernel):
-    """Matern-7/2 psi(r) = (1 + ep r + 2 (ep r)^2 / 5 + (ep r)^3 / 15) exp(-ep r), C^6."""
-
-    name = "matern_7_2"
-
-    @staticmethod
-    def rbf(ep, r):
-        return (1 + ep * r + (2 / 5) * (ep * r) ** 2 + (1 / 15) * (ep * r) ** 3) * np.exp(-ep * r)
-
-    @staticmethod
-    def rbf1(ep, r):
-        return -ep ** 2 * r * (3 + 3 * ep * r + (ep * r) ** 2) / 15.0 * np.exp(-ep * r)
-
-    @staticmethod
-    def rbf2(ep, r):
-        return ep ** 2 * ((ep * r) ** 3 - 3 * ep * r - 3) / 15.0 * np.exp(-ep * r)
-
-
-class Wendland_C6(RadialTimeKernel):
-    """Wendland phi_{3,3} (C^6, compact support r < 1 / ep)."""
-
-    name = "wendland_c6"
-
-    @staticmethod
-    def rbf(ep, r):
-        return (np.maximum(1 - ep * r, 0) ** 8
-                * (32 * (ep * r) ** 3 + 25 * (ep * r) ** 2 + 8 * (ep * r) + 1))
-
-    @staticmethod
-    def rbf1(ep, r):
-        return ep * (-22.0 * (ep * r) * (16 * (ep * r) ** 2 + 7 * (ep * r) + 1)
-                     * np.maximum(1 - ep * r, 0) ** 7)
-
-    @staticmethod
-    def rbf2(ep, r):
-        return ep ** 2 * (22.0 * (160 * (ep * r) ** 3 + 15 * (ep * r) ** 2 - 6 * (ep * r) - 1)
-                          * np.maximum(1 - ep * r, 0) ** 6)
 
 
 # =============================================================================
@@ -191,10 +82,14 @@ def _ball_moment(n, x):
 class RadialProfile(ABC):
     """Radial generator varphi(z) = phi(||z||) = f(||z||^2) on R^dim.
 
-    Subclasses return the s-derivatives f^(k)(s), k = 0..4, and the
-    s-derivatives of the radial average h(r) = q(s) of eq. (div_free_radial_h),
-    k = 0..3. Both are evaluated at s = r^2 and are exact at s = 0.
+    Subclasses return the s-derivatives f^(k)(s) and the s-derivatives of the
+    radial average h(r) = q(s) of eq. (div_free_radial_h), evaluated at s = r^2.
+    ``smoothness`` is the largest n such that varphi is C^n on R^dim; derivative
+    tensors of order <= smoothness are exact at s = 0 (see the subclasses), higher
+    ones are only defined for z != 0.
     """
+
+    smoothness = np.inf
 
     def __init__(self, dim, ep=1.0):
         self.dim = int(dim)
@@ -239,11 +134,99 @@ class GaussianProfile(RadialProfile):
         return (-a) ** k * _ball_moment(self.dim + 2 * k, a * np.asarray(s, float))
 
 
-PROFILE_CLASSES = {"Gaussian": GaussianProfile}
+def _matern_laurent(k):
+    """Coefficients a_j of D^k [exp(-u) (u^2 + 3u + 3)] = exp(-u) sum_j a_j u^j, D = (1/u) d/du.
+
+    Exact rationals; D(exp(-u) u^j) = exp(-u) (j u^(j-2) - u^(j-1)). For k >= 3 negative
+    powers appear (the generator is only C^4). All a_j of one k have the sign (-1)^k.
+    """
+    coeffs = {0: Fraction(3), 1: Fraction(3), 2: Fraction(1)}
+    for _ in range(k):
+        new = {}
+        for j, a in coeffs.items():
+            new[j - 2] = new.get(j - 2, 0) + j * a
+            new[j - 1] = new.get(j - 1, 0) - a
+        coeffs = {j: a for j, a in new.items() if a != 0}
+    return sorted((j, float(a)) for j, a in coeffs.items())
+
+
+class MaternProfile(RadialProfile):
+    """Matern function of minimal order tau = (d+5)/2 (Example "Explicit Matern profiles").
+
+    eq. (div_free_matern_function) with Bessel order tau - d/2 = 5/2:
+        phi(r) = c_tau sqrt(pi/2) exp(-r) (r^2 + 3 r + 3),   c_tau = 2^(1-tau) / Gamma(tau),
+    e.g. phi_{7/2}(r) = exp(-r) (r^2 + 3r + 3) / 15 for d = 2 and
+    phi_4(r) = sqrt(pi/2) exp(-r) (r^2 + 3r + 3) / 48 for d = 3; hat(varphi) = (1 + ||omega||^2)^(-tau).
+    It is the smallest such order with tau > d/2 + 2, so varphi is C^4 (not C^5) on R^d,
+    exactly what the momentum x momentum blocks of phi I_d and Phi_div need. In d = 1
+    (temporal factor psi, Burgers) tau = 3. Shape parameter: r -> ep r.
+
+    s-derivatives. With D = (1/r) d/dr, f^(k)(s) = 2^(-k) D^k phi, a closed form
+    exp(-r) sum_j a_j r^j (``_matern_laurent``). For k >= 3 it is singular at s = 0
+    (a_j with j < 0), but in a Cartesian derivative tensor of order n <= 4, f^(k) multiplies
+    a monomial of degree 2k - n in z, so these terms vanish at z = 0 and are set to 0 there:
+    this gives the exact coincident-point limits of all derivatives up to order 4, e.g.
+    Delta^2 phi(0) = d (d+2)/3 phi''''(0) (eq. radial_origin).
+
+    Radial average. By eq. (div_free_radial_h), q(s) = h(r) = int_0^1 t^(d-1) f(s t^2) dt, so
+    q^(k)(s) = int_0^1 t^(d-1+2k) f^(k)(s t^2) dt = 2^(-k) r^(-d-2k) int_0^r u^(d-1+2k) D^k phi(u) du.
+    Each term u^m exp(-u) integrates to the lower incomplete gamma function gamma(m+1, r)
+    (as for the Gaussian, eq. div_free_radial_h), hence
+        q^(k)(s) = 2^(-k) c_tau sqrt(pi/2) r^(-d-2k) sum_j a_j gamma(d + 2k + j, r),
+    a sum of terms of one sign. For k = 0 this is the thesis' h_{7/2} (eq. div_free_matern_h_2d)
+    and h_4 (recursion div_free_matern_recursion), written without the cancellation of
+    1 - exp(-r)(...) at small r. At r = 0: q^(k)(0) = f^(k)(0)/(d+2k), in particular
+    h(0) = phi(0)/d; the singular q^(k), k >= 3, are set to 0 as above.
+    """
+
+    name = "matern"
+    smoothness = 4
+
+    def __init__(self, dim, ep=1.0):
+        super().__init__(dim, ep)
+        self.tau = (self.dim + 5) / 2.0
+        self.c = 2.0 ** (1.0 - self.tau) / gamma_function(self.tau) * np.sqrt(np.pi / 2.0)
+        self._laurent = {}
+
+    def _terms(self, k):
+        if k not in self._laurent:
+            self._laurent[k] = _matern_laurent(k)
+        return self._laurent[k]
+
+    def f(self, s, k):
+        a = self.ep ** 2
+        rho = np.sqrt(a * np.asarray(s, float))
+        pos = rho > 0
+        rho_safe = np.where(pos, rho, 1.0)
+        value = np.zeros_like(rho)
+        for j, c in self._terms(k):
+            if j == 0:
+                value = value + c
+            else:      # rho^j -> 0 at rho = 0 for j > 0; j < 0: see the class docstring
+                value = value + np.where(pos, c * rho_safe ** j, 0.0)
+        return a ** k * 2.0 ** (-k) * self.c * np.exp(-rho) * value
+
+    def h(self, s, k):
+        a, d = self.ep ** 2, self.dim
+        rho = np.sqrt(a * np.asarray(s, float))
+        pos = rho > 0
+        rho_safe = np.where(pos, rho, 1.0)
+        value = np.zeros_like(rho)
+        limit = 0.0
+        for j, c in self._terms(k):
+            m = d + 2 * k + j                     # int_0^r u^(m-1) exp(-u) du = gamma(m, r)
+            value = value + c * gamma_function(m) * gammainc(m, rho_safe)
+            if j == 0:
+                limit = c / (d + 2 * k)
+        value = np.where(pos, value / rho_safe ** (d + 2 * k), limit)
+        return a ** k * 2.0 ** (-k) * self.c * value
+
+
+PROFILE_CLASSES = {"Gaussian": GaussianProfile, "Matern": MaternProfile}
 
 
 def make_profile(name, dim, ep):
-    """Instantiate a radial generator by name (currently: 'Gaussian')."""
+    """Instantiate a radial generator by name: 'Gaussian' or 'Matern' (minimal order (d+5)/2)."""
     if name not in PROFILE_CLASSES:
         raise ValueError(f"Unknown radial generator '{name}'. Available: {', '.join(PROFILE_CLASSES)}")
     return PROFILE_CLASSES[name](dim=dim, ep=ep)
@@ -340,6 +323,8 @@ class VelocityKernel(ABC):
 
     divergence_free = False
     name = "abstract"
+    # Order of the derivatives of the generator varphi contained in each tensor.
+    ORDER = {"W": 0, "dW": 1, "d2W": 2, "lapW": 2, "dlapW": 3, "lap2W": 4}
 
     def __init__(self, profile: RadialProfile):
         self.profile = profile
@@ -348,6 +333,15 @@ class VelocityKernel(ABC):
     @abstractmethod
     def tensors(self, Z, need):
         pass
+
+    def _check_smoothness(self, s, need):
+        """Refuse tensors at z = 0 that need more derivatives than varphi has there."""
+        order = max(self.ORDER[n] for n in need)
+        if order > self.profile.smoothness and np.any(s == 0):
+            raise ValueError(
+                f"{self.name}: the tensors {', '.join(need)} contain derivatives of order {order} "
+                f"of the generator {self.profile}, which is only C^{self.profile.smoothness}; "
+                f"they are unbounded or undefined at coincident points (z = 0).")
 
     def matrix(self, X, Y):
         """Block matrix [W(x_j - y_q)] of shape (d N_X, d N_Y)."""
@@ -370,6 +364,7 @@ class DiagonalVelocityKernel(VelocityKernel):
         d = Z.shape[-1]
         I = np.eye(d)
         s = np.sum(Z * Z, axis=-1)
+        self._check_smoothness(s, need)
         f = _LazyDerivs(self.profile.f, s)
         out = {}
         if "W" in need:
@@ -417,6 +412,7 @@ class DivergenceFreeVelocityKernel(VelocityKernel):
         d = Z.shape[-1]
         I = np.eye(d)
         s = np.sum(Z * Z, axis=-1)
+        self._check_smoothness(s, need)
         f = _LazyDerivs(self.profile.f, s)
         q = _LazyDerivs(self.profile.h, s)
         # s-derivatives of the potential Q with grad Q = h(r) z (Q' = q/2).
@@ -485,7 +481,8 @@ class VelocityPressureKernel:
 
     Stationary (time_kernel=None): K(x, x') = diag(W, varphi_p) (eq. stokes_joint_kernel).
     Time dependent: the space--time product kernel (eq. ns_product_kernel). The
-    temporal factor psi is any 1D RBF of this module (rbf, rbf1, rbf2 are used).
+    temporal factor psi(theta) = f_t(theta^2) is a radial generator of dimension 1
+    (GaussianProfile or MaternProfile with dim = 1).
     pressure=None removes the pressure unknown (used for Burgers).
 
     Functional types (each acts on the joint unknown v = (u, p)):
@@ -504,11 +501,11 @@ class VelocityPressureKernel:
               ("G", "L"): ("dlapW",), ("L", "L"): ("lap2W",)}
 
     def __init__(self, velocity: VelocityKernel, pressure: RadialScalarKernel = None,
-                 time_kernel: RadialTimeKernel = None, nu=1.0):
+                 time_kernel: RadialProfile = None, nu=1.0):
         if pressure is not None and pressure.dim != velocity.dim:
             raise ValueError("Velocity and pressure kernels must have the same spatial dimension.")
-        if time_kernel is not None and getattr(time_kernel, "dim", 1) != 1:
-            raise ValueError("The temporal factor must be a 1D kernel.")
+        if time_kernel is not None and time_kernel.dim != 1:
+            raise ValueError("The temporal factor must be a 1D kernel (dim = 1).")
         self.velocity = velocity
         self.pressure = pressure
         self.time_kernel = time_kernel
@@ -544,11 +541,15 @@ class VelocityPressureKernel:
 
     # ------------------------------------------------------------------ time
     def temporal_factors(self, t_row, t_col):
-        """psi(theta), psi'(theta), psi''(theta) for theta = t - t' (exact at theta = 0)."""
+        """psi(theta), psi'(theta), psi''(theta) for theta = t - t' (exact at theta = 0).
+
+        With psi(theta) = f_t(s), s = theta^2: psi' = 2 f_t'(s) theta, psi'' = 2 f_t'(s) + 4 s f_t''(s).
+        """
         theta = t_row[:, None] - t_col[None, :]
-        r = np.abs(theta)
-        tk = self.time_kernel
-        return tk.rbf(tk.ep, r), np.sign(theta) * tk.rbf1(tk.ep, r), tk.rbf2(tk.ep, r)
+        s = theta ** 2
+        f = self.time_kernel.f
+        f1 = f(s, 1)
+        return f(s, 0), 2.0 * f1 * theta, 2.0 * f1 + 4.0 * s * f(s, 2)
 
     # --------------------------------------------------------------- spatial
     def spatial_block(self, A, C, Z):

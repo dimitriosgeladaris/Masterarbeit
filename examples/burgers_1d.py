@@ -9,7 +9,12 @@ start-up against a higher quadrature order and an independent method-of-lines
 solution.
 
 Nonlinear optimal recovery with the Navier--Stokes code for d = 1: kernel
-psi(t - t') varphi_u(x - x'), no pressure and no divergence functionals. The
+psi(t - t') varphi_u(x - x'), no pressure and no divergence functionals (a divergence-free
+kernel does not exist for d = 1). psi and varphi_u are the radial generators of the thesis:
+    "Gaussian": exp(-(ep r)^2),
+    "Matern"  : Matern function of minimal order tau = (d+5)/2 = 3 (d = 1),
+                sqrt(pi/2) / 8 exp(-ep r) ((ep r)^2 + 3 ep r + 3).
+The
 convection values u and u_x at the interior points X_{L^t} are additional
 unknowns (Lambda_U, Lambda_G), and the reduced problem is solved by
 Gauss--Newton. The relative error of s_{u,M} is recorded for every iterate.
@@ -38,9 +43,11 @@ nu = 0.1                 # viscosity (> 0)
 #   "armijo_linear" Armijo backtracking started at the linear recovery.
 strategies = ["full", "armijo"]
 
-# Kernel shape parameters (Gaussian) in time / space.
-ep_time = 8.0
-ep_space = 10.0
+generators = ["Gaussian", "Matern"]   # radial generators of psi and varphi_u (one run each)
+
+# Shape parameters in time (psi) and space (varphi_u) for each generator.
+shape_parameters = {"Gaussian": dict(ep_time=8.0, ep_space=10.0),
+                    "Matern": dict(ep_time=8.0, ep_space=4.0)}
 
 n_space = 31             # x-grid points on [-1, 1] (including the two boundary points)
 n_time = 15              # time levels t_k = k / n_time, k = 1..n_time
@@ -80,10 +87,11 @@ def collocation_points():
                                      domain["t_max"], t_min=domain["t_min"])
 
 
-def build_problem(nu):
+def build_problem(nu, generator):
     """Assembled recovery problem: kernel psi * varphi_u, f = g = 0, u(0, x) = -sin(pi x)."""
     X_L, X_B, X_B0 = collocation_points()
-    kernel = flow_model.build_kernel("diagonal", 1, ep_space, nu, pressure=False, ep_time=ep_time)
+    kernel = flow_model.build_kernel("diagonal", 1, nu=nu, pressure=False, generator=generator,
+                                     **shape_parameters[generator])
     return NavierStokesRecovery(kernel, zero, zero, u0_func, X_L, X_B, X_B0).assemble()
 
 
@@ -113,11 +121,17 @@ def solve_tracked(model, strategy, u_ref, points, max_iter):
 
 
 def run():
+    """Returns out[generator][strategy]."""
     if verify_reference:
         check_reference(nu)
+    return {generator: run_generator(generator) for generator in generators}
+
+
+def run_generator(generator):
+    print(f"\n=========================== generator {generator} ===========================")
     X_L, X_B, X_B0 = collocation_points()
     flow_model.print_points(interior=len(X_L), boundary=len(X_B), initial=len(X_B0))
-    model = build_problem(nu)
+    model = build_problem(nu, generator)
     print(model.describe())
 
     t_eval, x_eval, points = evaluation_grid()
@@ -139,11 +153,11 @@ def run():
             dz = np.linalg.norm(out[strategy]["result"].z_tilde - z_full) / np.linalg.norm(z_full)
             print(f"Relative distance of z~ ({strategy}) to the full-step solution: {dz:.2e}")
 
-    plot(model, out, X_L, np.vstack([X_B, X_B0]))
+    plot(model, out, X_L, np.vstack([X_B, X_B0]), generator)
     return out
 
 
-def plot(model, out, interior, boundary):
+def plot(model, out, interior, boundary, generator):
     """Solution figure, Gauss--Newton convergence and (optionally) the video.
 
     The plots show the last solved strategy (all converged strategies give the same field).
@@ -155,21 +169,26 @@ def plot(model, out, interior, boundary):
     U = U.reshape(T.shape)
     U_ref = reference(t, x, nu)
 
+    name = lambda base: flow_plots.figure_name(base, generator)
+    label = flow_plots.GENERATOR_LABEL[generator]
+    eps = shape_parameters[generator]
     fig = flow_plots.plot_burgers_solution(t, x, U, U_ref, interior, boundary, nu)
-    flow_plots.finish(fig, "burgers_1d_solution", save_figures)
+    fig.suptitle(rf"Viscous Burgers equation, $\nu$ = {nu:g} ({label})")
+    flow_plots.finish(fig, name("burgers_1d_solution"), save_figures)
 
     runs = {flow_plots.STRATEGY_LABEL[s]: (r["result"], r["errors"], dict(color=flow_plots.STRATEGY_COLOR[s]))
             for s, r in out.items()}
     fig = flow_plots.plot_gauss_newton(
         runs, rf"Viscous Burgers equation, $\nu$ = {nu:g}: Gauss--Newton convergence "
-              rf"({n_space} x {n_time} grid, $\varepsilon_t$ = {ep_time:g}, $\varepsilon_x$ = {ep_space:g})")
-    flow_plots.finish(fig, "burgers_1d_convergence", save_figures)
+              rf"({label}, {n_space} x {n_time} grid, $\varepsilon_t$ = {eps['ep_time']:g}, "
+              rf"$\varepsilon_x$ = {eps['ep_space']:g})")
+    flow_plots.finish(fig, name("burgers_1d_convergence"), save_figures)
 
     if make_video:
         flow_plots.video_1d(
             t, x, [(U, "Prediction", dict(linewidth=2)),
                    (U_ref, "Reference (Cole--Hopf)", dict(linestyle="--", color="black"))],
-            rf"Burgers equation solution ($\nu$ = {nu:g})", "burgers_1d_solution",
+            rf"Burgers equation solution ($\nu$ = {nu:g}, {label})", name("burgers_1d_solution"),
             error=np.abs(U - U_ref))
 
 

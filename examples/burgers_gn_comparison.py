@@ -1,8 +1,10 @@
 """
 Study: Gauss--Newton strategies for the viscous Burgers equation.
 
-Same problem and discretization as burgers_1d.py, for several viscosities nu.
-Each nu uses one Gram matrix K_Lambda and its Cholesky factor for the strategies
+Same problem, discretization and kernels as burgers_1d.py (both radial generators of the
+thesis, Gaussian and Matern of minimal order, with the shape parameters of burgers_1d.py),
+for several viscosities nu. Each (generator, nu) uses one Gram matrix K_Lambda and its
+Cholesky factor for the strategies
 
     "full"          full steps alpha = 1 from z~^(0) = 0,
     "armijo"        Armijo backtracking on Phi(z~) = rho(z~)^T K^{-1} rho(z~) from
@@ -11,7 +13,7 @@ Each nu uses one Gram matrix K_Lambda and its Cholesky factor for the strategies
     "armijo_linear" Armijo backtracking started at the linear recovery z~^(1)
                     (the first full Gauss--Newton iterate).
 
-Reported per (nu, strategy): termination, accepted steps, backtracking steps,
+Reported per (generator, nu, strategy): termination, accepted steps, backtracking steps,
 time, final merit, relative error of s_{u,M} against the Cole--Hopf reference,
 and the distance of z~ to the full-step solution. A line-search diagnostic
 evaluates Phi(alpha Delta_0) / Phi(0) along the first Gauss--Newton step from
@@ -32,8 +34,8 @@ from optimal_recovery import gauss_newton_step
 viscosities = [0.1, 0.05, 0.02, 0.01]
 strategies = ["full", "armijo", "armijo_linear"]   # see the docstring
 max_iter = 500           # maximal number of Gauss--Newton iterations k_max
-# The discretization (n_space, n_time, ep_time, ep_space, tol, grids) is taken
-# from the settings block of burgers_1d.py.
+# The discretization and kernels (n_space, n_time, generators, shape_parameters, tol,
+# grids) are taken from the settings block of burgers_1d.py.
 
 verify_reference = True  # check the Cole--Hopf reference against an independent solver
 save_figures = True      # save the figures to examples/figures
@@ -48,14 +50,14 @@ def line_search_profile(model, alphas):
     return np.array([model.merit(alpha * delta) for alpha in alphas]) / model.merit(z0)
 
 
-def run_viscosity(nu, alphas):
-    """All strategies for one viscosity; returns (runs, line-search data, model)."""
-    print(f"\n--------------------------- nu = {nu:g} ---------------------------")
-    if verify_reference:
+def run_viscosity(nu, alphas, generator):
+    """All strategies for one viscosity and generator; returns (runs, line-search data, model)."""
+    print(f"\n--------------------------- nu = {nu:g}, {generator} ---------------------------")
+    if verify_reference and generator == burgers_1d.generators[0]:
         check_reference(nu)
     t_eval, x_eval, points = burgers_1d.evaluation_grid()
     u_ref = burgers_1d.reference(t_eval, x_eval, nu).ravel()
-    model = burgers_1d.build_problem(nu)
+    model = burgers_1d.build_problem(nu, generator)
 
     runs = {}
     for strategy in strategies:
@@ -73,8 +75,9 @@ def run_viscosity(nu, alphas):
     return runs, linesearch, model
 
 
-def print_table(study):
-    print("\n" + "=" * 122)
+def print_table(study, generator):
+    print(f"\nGenerator: {generator}")
+    print("=" * 122)
     print(f"{'nu':>6} {'strategy':<14} {'termination':<16} {'steps':>6} {'backtr.':>8} {'time [s]':>9} "
           f"{'final Phi':>12} {'max Phi':>10} {'rel. error':>11} {'|z~ - z~_full|/|z~_full|':>24}")
     print("-" * 122)
@@ -99,7 +102,7 @@ def converged_coefficients(runs):
     return next(iter(runs.values()))["result"].coeffs
 
 
-def make_solution_video(models, study):
+def make_solution_video(models, study, generator):
     """Video of s_{u,M} (solid) and the Cole--Hopf reference (dashed) for every viscosity."""
     d = burgers_1d.domain
     t = np.linspace(d["t_min"], d["t_max"], burgers_1d.N_pred_t)
@@ -114,8 +117,9 @@ def make_solution_video(models, study):
         reference_label = "Reference (Cole--Hopf, dashed)" if i == 0 else None
         lines.append((burgers_1d.reference(t, x, nu), reference_label,
                       dict(color=f"C{i}", linestyle="--", linewidth=0.8)))
-    flow_plots.video_1d(t, x, lines, "Burgers equation solution for different viscosities",
-                        "burgers_gn_comparison_solutions")
+    flow_plots.video_1d(t, x, lines, "Burgers equation solution for different viscosities "
+                        f"({flow_plots.GENERATOR_LABEL[generator]})",
+                        flow_plots.figure_name("burgers_gn_comparison_solutions", generator))
 
 
 def run():
@@ -123,17 +127,23 @@ def run():
         if strategy not in flow_model.GAUSS_NEWTON_LABEL:
             raise ValueError(f"Unknown strategy '{strategy}'. Use {', '.join(flow_model.GAUSS_NEWTON_LABEL)}.")
     alphas = np.logspace(-4, 0.3, 80)
-    study, linesearch, models = {}, {}, {}
-    for nu in viscosities:
-        study[nu], linesearch[nu], models[nu] = run_viscosity(nu, alphas)
-    print_table(study)
+    studies, linesearches = {}, {}
+    for generator in burgers_1d.generators:
+        study, linesearch, models = {}, {}, {}
+        for nu in viscosities:
+            study[nu], linesearch[nu], models[nu] = run_viscosity(nu, alphas, generator)
+        print_table(study, generator)
+        studies[generator], linesearches[generator] = study, linesearch
 
-    flow_plots.finish(flow_plots.plot_gn_histories(study), "burgers_gn_comparison_histories", save_figures)
-    flow_plots.finish(flow_plots.plot_gn_summary(study, linesearch), "burgers_gn_comparison_summary",
-                      save_figures)
-    if make_video:
-        make_solution_video(models, study)
-    return study, linesearch
+        label = f" ({flow_plots.GENERATOR_LABEL[generator]})"
+        name = lambda base: flow_plots.figure_name(base, generator)
+        flow_plots.finish(flow_plots.plot_gn_histories(study, label),
+                          name("burgers_gn_comparison_histories"), save_figures)
+        flow_plots.finish(flow_plots.plot_gn_summary(study, linesearch, label),
+                          name("burgers_gn_comparison_summary"), save_figures)
+        if make_video:
+            make_solution_video(models, study, generator)
+    return studies, linesearches
 
 
 if __name__ == "__main__":

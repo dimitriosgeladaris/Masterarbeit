@@ -36,12 +36,7 @@ from stokes import StokesCollocation  # noqa: E402
 from navier_stokes import NavierStokesRecovery  # noqa: E402
 
 
-TIME_KERNEL_CLASSES = {
-    "Gaussian": kernels.Gaussian,
-    "IMQ": kernels.IMQ,
-    "Matern_7_2": kernels.Matern_7_2,
-    "Wendland_C6": kernels.Wendland_C6,
-}
+GENERATORS = ("Gaussian", "Matern")      # radial generators of the thesis (kernels.PROFILE_CLASSES)
 
 GAUSS_NEWTON_LABEL = {
     "full": "full steps alpha = 1, z~^(0) = 0",
@@ -54,29 +49,29 @@ GAUSS_NEWTON_LABEL = {
 # Builders
 # ---------------------------------------------------------------------------
 def build_kernel(velocity_kernel, dim, ep_space, nu, ep_pressure=None, pressure=True,
-                 ep_time=None, kernel_time="Gaussian"):
+                 ep_time=None, generator="Gaussian"):
     """Joint kernel K = psi(t - t') diag(W(x - x'), varphi_p(x - x')) for velocity and pressure.
 
     velocity_kernel : "diagonal" (componentwise, W = varphi_u I_d) or
                       "divfree" (projected divergence-free kernel, W = Phi_div).
     dim             : spatial dimension d.
-    ep_space        : shape parameter of the Gaussian velocity generator varphi_u.
+    ep_space        : shape parameter of the velocity generator varphi_u.
     nu              : viscosity.
-    ep_pressure     : shape parameter of the Gaussian pressure kernel varphi_p (default: ep_space).
+    ep_pressure     : shape parameter of the pressure kernel varphi_p (default: ep_space).
     pressure        : if False, there is no pressure unknown (Burgers).
-    ep_time         : shape parameter of the time kernel psi; None for stationary problems.
-    kernel_time     : time-kernel name (Gaussian, IMQ, Matern_7_2, Wendland_C6).
+    ep_time         : shape parameter of the temporal factor psi; None for stationary problems.
+    generator       : "Gaussian" or "Matern" (minimal order tau = (d+5)/2 of the thesis); the
+                      same family is used for varphi_u, varphi_p and psi (dimension 1).
     """
     if ep_pressure is None:
         ep_pressure = ep_space
-    velocity = kernels.make_velocity_kernel(
-        velocity_kernel, kernels.make_profile("Gaussian", dim, ep_space))
+    velocity = kernels.make_velocity_kernel(velocity_kernel, kernels.make_profile(generator, dim, ep_space))
     pressure_kernel = None
     if pressure:
-        pressure_kernel = kernels.RadialScalarKernel(kernels.make_profile("Gaussian", dim, ep_pressure))
+        pressure_kernel = kernels.RadialScalarKernel(kernels.make_profile(generator, dim, ep_pressure))
     time_kernel = None
     if ep_time is not None:
-        time_kernel = TIME_KERNEL_CLASSES[kernel_time](dim=1, ep=ep_time)
+        time_kernel = kernels.make_profile(generator, 1, ep_time)
     return kernels.VelocityPressureKernel(velocity, pressure_kernel, time_kernel, nu=nu)
 
 

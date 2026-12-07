@@ -22,6 +22,13 @@ FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
 
 KERNEL_LABEL = {"diagonal": r"$W = \varphi_u\, I_d$", "divfree": r"$W = \Phi_{\mathrm{div}}$"}
 KERNEL_COLOR = {"diagonal": "C0", "divfree": "C1"}
+# Radial generators of the thesis (Table "div_free_radial_h").
+GENERATOR_LABEL = {"Gaussian": "Gaussian", "Matern": r"Matérn $\tau = (d+5)/2$"}
+
+
+def figure_name(base, generator):
+    """File name of a figure or video for one generator, e.g. stokes_2d_solution_matern."""
+    return f"{base}_{generator.lower()}"
 STRATEGY_LABEL = {"full": r"Full steps ($\alpha = 1$), $\tilde z^{(0)} = 0$",
                   "armijo": r"Armijo, $\tilde z^{(0)} = 0$",
                   "armijo_linear": r"Armijo, $\tilde z^{(0)}$ = linear recovery"}
@@ -96,7 +103,7 @@ def grid_lines(ax):
 # ---------------------------------------------------------------------------
 # Stokes
 # ---------------------------------------------------------------------------
-def plot_stokes_solution(x, y, U, P, interior, boundary, kernel):
+def plot_stokes_solution(x, y, U, P, interior, boundary, kernel, generator="Gaussian"):
     """Predicted speed with streamlines, predicted pressure and the collocation points.
 
     U : velocity [iy, ix, 2], P : pressure [iy, ix] on the grid (x, y).
@@ -116,7 +123,7 @@ def plot_stokes_solution(x, y, U, P, interior, boundary, kernel):
         ax.set_xlabel("x")
         ax.set_ylabel("y")
         ax.set_aspect("equal")
-    fig.suptitle(f"Stokes flow: predicted solution ({KERNEL_LABEL[kernel]})")
+    fig.suptitle(f"Stokes flow: predicted solution ({KERNEL_LABEL[kernel]}, {GENERATOR_LABEL[generator]})")
     fig.tight_layout()
     return fig
 
@@ -234,7 +241,7 @@ def plot_gauss_newton(runs, suptitle):
     return fig
 
 
-def plot_gn_histories(study):
+def plot_gn_histories(study, title_suffix=""):
     """Merit and error per iterate for every strategy, one column per viscosity.
 
     study : dict nu -> dict strategy -> dict(result, errors).
@@ -258,12 +265,13 @@ def plot_gn_histories(study):
     axes[0, 0].set_ylabel(r"Merit function $\Phi(\tilde z^{(k)})$")
     axes[1, 0].set_ylabel(f"Relative L2 error of {S_U}")
     fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="lower center", ncol=3)
-    fig.suptitle(r"Burgers: Gauss--Newton iterations for different viscosities (x: stopped at $k_{\max}$)")
+    fig.suptitle(r"Burgers: Gauss--Newton iterations for different viscosities (x: stopped at $k_{\max}$)"
+                 + title_suffix)
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     return fig
 
 
-def plot_gn_summary(study, linesearch):
+def plot_gn_summary(study, linesearch, title_suffix=""):
     """Iterations, time and error over nu, and the merit along the first Gauss--Newton step."""
     nus = np.array(list(study))
     fig, axes = plt.subplots(1, 4, figsize=(19, 4.8))
@@ -305,7 +313,8 @@ def plot_gn_summary(study, linesearch):
     grid_lines(ax)
 
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3)
-    fig.suptitle(r"Burgers: Gauss--Newton strategies for different viscosities (x: stopped at $k_{\max}$)")
+    fig.suptitle(r"Burgers: Gauss--Newton strategies for different viscosities (x: stopped at $k_{\max}$)"
+                 + title_suffix)
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     return fig
 
@@ -357,7 +366,7 @@ def video_1d(t, x, lines, title, name, error=None, fps=20):
 # ---------------------------------------------------------------------------
 # Navier--Stokes (Taylor--Green vortex)
 # ---------------------------------------------------------------------------
-def plot_tg_solution(x, times, Us, Ps, kernel):
+def plot_tg_solution(x, times, Us, Ps, kernel, generator="Gaussian"):
     """Predicted speed with streamlines (top row) and pressure (bottom row) at several times.
 
     Us : velocities [iy, ix, 2], Ps : pressures [iy, ix], one per time.
@@ -380,7 +389,7 @@ def plot_tg_solution(x, times, Us, Ps, kernel):
             ax.set_aspect("equal")
     fig.colorbar(im_u, ax=axes[0, :], label=r"$|s_{u,M}(t,x,y)|$")
     fig.colorbar(im_p, ax=axes[1, :], label=r"$s^0_{p,M}(t,x,y)$")
-    fig.suptitle(f"Taylor--Green vortex: predicted solution ({KERNEL_LABEL[kernel]})")
+    fig.suptitle(f"Taylor--Green vortex: predicted solution ({KERNEL_LABEL[kernel]}, {GENERATOR_LABEL[generator]})")
     return fig
 
 
@@ -410,7 +419,7 @@ def plot_errors_over_time(t, curves, t_levels, suptitle):
     return fig
 
 
-def video_tg(x, t, U, U_ref, P, P_ref, name, fps=10, arrow_step=4):
+def video_tg(x, t, U, U_ref, P, P_ref, name, fps=10, arrow_step=4, title="Taylor--Green vortex"):
     """Video of the Taylor--Green vortex: prediction, exact solution and absolute error.
 
     U, U_ref : velocity [it, iy, ix, 2]; P, P_ref : pressure [it, iy, ix] (mean removed).
@@ -447,7 +456,7 @@ def video_tg(x, t, U, U_ref, P, P_ref, name, fps=10, arrow_step=4):
               for ax, V in ((axes[0, 0], U), (axes[0, 1], U_ref))]
     time_text = axes[0, 0].text(0.03, 0.97, "", transform=axes[0, 0].transAxes,
                                 verticalalignment="top", color="white", fontsize=12)
-    fig.suptitle("Taylor--Green vortex")
+    fig.suptitle(title)
     fig.tight_layout()
 
     def update(frame):

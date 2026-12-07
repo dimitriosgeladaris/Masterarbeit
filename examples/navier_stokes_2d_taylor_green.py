@@ -14,7 +14,11 @@ Nonlinear optimal recovery with Lambda = (Lambda_{L^t}, Lambda_B, Lambda_{B_0},
 Lambda_D, Lambda_U, Lambda_G), solved by Gauss--Newton, for the velocity kernels
     "diagonal": psi varphi_u I_2, divergence collocated at X_D = X_{L^t}, so
                 d_y u_2 is omitted from Lambda_G and reconstructed at every interior point,
-    "divfree" : psi Phi_div, N_D = 0, d_y u_2 omitted everywhere.
+    "divfree" : psi Phi_div, N_D = 0, d_y u_2 omitted everywhere,
+each with the radial generators of the thesis, the same family for varphi_u, varphi_p and psi:
+    "Gaussian": exp(-(ep r)^2),
+    "Matern"  : Matern function of minimal order tau = (d+5)/2 (d = 2 in space, d = 1 in time),
+                c exp(-ep r) ((ep r)^2 + 3 ep r + 3).
 Points: X_{L^t} = interior n_space x n_space grid x times t_k = k / n_time
 (k = 1..n_time), X_B = boundary grid x the same times, X_{B_0} = full grid at
 t = 0. Errors are measured on a cell-centred grid at several times; pressure
@@ -33,15 +37,15 @@ from flow_model import at_time, grids, NavierStokesRecovery
 
 # ============================== settings =================================
 velocity_kernel = "both"   # "diagonal" (W = varphi_u I_2), "divfree" (W = Phi_div) or "both"
+generators = ["Gaussian", "Matern"]   # radial generators of psi, varphi_u and varphi_p (one run each)
 
 # Gauss--Newton strategies: "full" (alpha = 1), "armijo" (backtracking) and/or
 # "armijo_linear" (backtracking started at the linear recovery).
 strategies = ["full", "armijo"]
 
-# Kernel shape parameters (Gaussian) in time / space and of the pressure kernel.
-ep_time = 3.0
-ep_space = 5.0
-ep_pressure = 5.0
+# Shape parameters in time (psi) / space (varphi_u) and of the pressure kernel varphi_p.
+shape_parameters = {"Gaussian": dict(ep_time=3.0, ep_space=5.0, ep_pressure=5.0),
+                    "Matern": dict(ep_time=6.0, ep_space=3.0, ep_pressure=6.0)}
 
 n_space = 9              # grid points per axis (interior: (n_space-2)^2 per time level)
 n_time = 8               # time levels t_k = k / n_time, k = 1..n_time
@@ -99,15 +103,14 @@ def spatial_grid(n, cell_centred=False):
     return x, np.column_stack([X.ravel(), Y.ravel()])
 
 
-def build_problem(kernel_name, X_L, X_B, X_B0):
-    kernel = flow_model.build_kernel(kernel_name, 2, ep_space, nu, ep_pressure=ep_pressure,
-                                     ep_time=ep_time)
+def build_problem(kernel_name, generator, X_L, X_B, X_B0):
+    kernel = flow_model.build_kernel(kernel_name, 2, nu=nu, generator=generator, **shape_parameters[generator])
     # Divergence functionals vanish for Phi_div, so they are only used for the diagonal kernel.
     X_D = X_L if kernel_name == "diagonal" else None
     start = time()
     model = NavierStokesRecovery(kernel, f_func, u_exact, u_exact, X_L, X_B, X_B0,
                                  divergence_points=X_D).assemble()
-    print(f"\nVelocity kernel '{kernel_name}': {model.describe()}")
+    print(f"\nVelocity kernel '{kernel_name}', generator {generator}: {model.describe()}")
     print(f"Assembly and Cholesky factorization of K_Lambda took {time() - start:.2f} seconds "
           f"(condition estimate ~ {model.K_solver.cond_estimate:.2e}).")
     return model
@@ -168,7 +171,7 @@ def evaluate_fields(model):
                 curves={k: np.array(v) for k, v in curves.items()})
 
 
-def make_solution_video(model):
+def make_solution_video(model, generator):
     """Video of s_{u,M}, s^0_{p,M}, the exact solution and the errors on the prediction grid."""
     x, xy = spatial_grid(N_pred)
     shape = (N_pred, N_pred)
@@ -183,25 +186,30 @@ def make_solution_video(model):
         P.append((p - p.mean()).reshape(shape))
         P_ref.append((p_ref - p_ref.mean()).reshape(shape))
     flow_plots.video_tg(x, times, np.array(U), np.array(U_ref), np.array(P), np.array(P_ref),
-                        "tg_solution")
+                        flow_plots.figure_name("tg_solution", generator),
+                        title=f"Taylor--Green vortex ({flow_plots.GENERATOR_LABEL[generator]})")
 
 
-def plot(models, fields, out, X_L, X_B):
-    """Figures for all kernels; solution figure and video for Phi_div if it was run."""
+def plot(models, fields, out, X_L, X_B, generator):
+    """Figures for all kernels of one generator; solution figure and video for Phi_div if it was run."""
     kernel_names = list(fields)
     shown = "divfree" if "divfree" in fields else kernel_names[0]
     d = fields[shown]
-    grid = rf"$\nu$ = {nu:g}, {n_space}$^2$ x {n_time} grid"
+    eps = shape_parameters[generator]
+    grid = (rf"{flow_plots.GENERATOR_LABEL[generator]}, $\varepsilon_t$ = {eps['ep_time']:g}, "
+            rf"$\varepsilon_u$ = {eps['ep_space']:g}, $\varepsilon_p$ = {eps['ep_pressure']:g}; "
+            rf"$\nu$ = {nu:g}, {n_space}$^2$ x {n_time} grid")
+    name = lambda base: flow_plots.figure_name(base, generator)
 
     times, Us, Ps = zip(*d["snapshots"])
-    fig = flow_plots.plot_tg_solution(d["x"], times, Us, Ps, shown)
-    flow_plots.finish(fig, "tg_solution", save_figures)
+    fig = flow_plots.plot_tg_solution(d["x"], times, Us, Ps, shown, generator)
+    flow_plots.finish(fig, name("tg_solution"), save_figures)
 
     t_levels = np.linspace(domain["t_min"], domain["t_max"], n_time + 1)
     fig = flow_plots.plot_errors_over_time(
         d["times"], {k: fields[k]["curves"] for k in kernel_names}, t_levels,
         f"Taylor--Green vortex: errors over time ({grid}; gray lines: collocation times)")
-    flow_plots.finish(fig, "tg_errors_time", save_figures)
+    flow_plots.finish(fig, name("tg_errors_time"), save_figures)
 
     interior = np.unique(X_L[:, 1:], axis=0)
     boundary = np.unique(X_B[:, 1:], axis=0)
@@ -210,7 +218,7 @@ def plot(models, fields, out, X_L, X_B):
         [r"$|s_{u,M} - u|$", r"$|s^0_{p,M} - p^0|$", r"$|\nabla\cdot s_{u,M}|$"],
         f"Taylor--Green vortex: absolute errors at t = {t_map:g} ({grid})",
         points=(interior, boundary))
-    flow_plots.finish(fig, "tg_error_maps", save_figures)
+    flow_plots.finish(fig, name("tg_error_maps"), save_figures)
 
     # Color by kernel, marker by strategy. The strategies often coincide, so full steps
     # (small dots) are drawn on top of Armijo (large hollow squares).
@@ -221,27 +229,30 @@ def plot(models, fields, out, X_L, X_B):
             (run["result"], None, dict(color=flow_plots.KERNEL_COLOR[k], **styles[s]))
             for (k, s), run in out.items()}
     fig = flow_plots.plot_gauss_newton(runs, f"Taylor--Green vortex: Gauss--Newton convergence ({grid})")
-    flow_plots.finish(fig, "tg_convergence", save_figures)
+    flow_plots.finish(fig, name("tg_convergence"), save_figures)
 
     if make_video:
-        make_solution_video(models[shown])
+        make_solution_video(models[shown], generator)
 
 
 def run():
+    """Returns out[generator][(velocity kernel, strategy)]."""
     X_L, X_B, X_B0 = collocation_points()
     flow_model.print_points(interior=len(X_L), boundary=len(X_B), initial=len(X_B0))
     kernel_names = ["diagonal", "divfree"] if velocity_kernel == "both" else [velocity_kernel]
-    out, models, fields = {}, {}, {}
-    for kernel_name in kernel_names:
-        model = models[kernel_name] = build_problem(kernel_name, X_L, X_B, X_B0)
-        for strategy in strategies:
-            print()
-            result, _ = flow_model.run_gauss_newton(model, strategy, tol, max_iter)
-            flow_model.print_iterations(result)
-            out[(kernel_name, strategy)] = dict(result=result, **evaluate(model),
-                                                residuals=model.collocation_residuals())
-        fields[kernel_name] = evaluate_fields(model)
-    plot(models, fields, out, X_L, X_B)
+    out = {}
+    for generator in generators:
+        out[generator], models, fields = {}, {}, {}
+        for kernel_name in kernel_names:
+            model = models[kernel_name] = build_problem(kernel_name, generator, X_L, X_B, X_B0)
+            for strategy in strategies:
+                print()
+                result, _ = flow_model.run_gauss_newton(model, strategy, tol, max_iter)
+                flow_model.print_iterations(result)
+                out[generator][(kernel_name, strategy)] = dict(result=result, **evaluate(model),
+                                                               residuals=model.collocation_residuals())
+            fields[kernel_name] = evaluate_fields(model)
+        plot(models, fields, out[generator], X_L, X_B, generator)
     return out
 
 
