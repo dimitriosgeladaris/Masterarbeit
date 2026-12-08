@@ -29,8 +29,12 @@ The recovery itself is that of burgers_1d.py (functionals L^t = d_t - nu d_xx at
 X_{L^t}, values at X_B and X_{B_0}, convection unknowns u, u_x at X_{L^t}); the
 paper uses delta, d_t, d_x, d_xx with u_t eliminated instead.
 
-Output: one figure per generator, examples/figures/burgers_chen_comparison_<sampling>_<generator>.png,
-in the style of the paper's Figure 3.
+Output: two figures per generator in examples/figures, in the layout of burgers_1d.py:
+  burgers_chen_comparison_<sampling>_<generator>.png   predicted field with collocation points,
+      absolute error of both strategies (one log scale), solutions at the slice times of the
+      paper's Figure 3 (d)-(f) vs. Cole--Hopf;
+  burgers_chen_convergence_<sampling>_<generator>.png  merit, step norm, error and step length
+      per Gauss--Newton iteration (flow_plots.plot_gauss_newton).
 
 Run with:  python burgers_chen.py
 """
@@ -39,7 +43,6 @@ from time import perf_counter
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.ticker import ScalarFormatter
 
 import flow_model
 import flow_plots
@@ -78,19 +81,13 @@ N_pred_x = 401           # plotting grid in x
 N_pred_t = 101           # plotting grid in t (contains the slice times)
 
 verify_reference = True  # check the Cole--Hopf reference against an independent solver
-save_figures = True      # save the figure to examples/figures
+save_figures = True      # save the figures to examples/figures
 # =========================================================================
 
 domain = dict(t_min=0.0, t_max=1.0, x_min=-1.0, x_max=1.0)
 
-LABEL = {"full": r"full steps $\alpha = 1$ (paper)", "armijo": "Armijo backtracking"}
-COLOR = {"full": "C0", "armijo": "C1"}
-LINE = {"full": dict(linestyle="--", color="red"), "armijo": dict(linestyle=":", color="C1")}
-
-# Plot style of the paper's figures (inward ticks on all sides, small fonts).
-PAPER_STYLE = {"xtick.direction": "in", "ytick.direction": "in", "xtick.top": True,
-               "ytick.right": True, "font.size": 9, "axes.titlesize": 10,
-               "legend.fontsize": 8, "lines.linewidth": 1.3}
+# Short strategy names for panel titles (legends use flow_plots.STRATEGY_LABEL).
+SHORT_LABEL = {"full": r"full steps ($\alpha = 1$)", "armijo": "Armijo"}
 
 
 def u0_func(X):
@@ -191,84 +188,81 @@ def run_generator(generator):
         dz = (np.linalg.norm(out["armijo"]["result"].z_tilde - out["full"]["result"].z_tilde)
               / np.linalg.norm(out["full"]["result"].z_tilde))
         print(f"\nRelative distance of z~ (armijo) to the full-step solution: {dz:.2e}")
+        print(f"max |s_u,M (armijo) - s_u,M (full)| on the plotting grid: "
+              f"{np.abs(out['armijo']['U'] - out['full']['U']).max():.2e}")
 
-    fig = plot_comparison(t, x, U_ref, out, interior, boundary, generator)
-    flow_plots.finish(fig, flow_plots.figure_name(f"burgers_chen_comparison_{sampling}", generator),
-                      save_figures)
+    plot(t, x, U_ref, out, interior, boundary, generator)
     return out
 
 
-def _scientific_colorbar(fig, mappable, ax):
-    cbar = fig.colorbar(mappable, ax=ax)
-    fmt = ScalarFormatter(useMathText=True)
-    fmt.set_powerlimits((0, 0))
-    cbar.formatter = fmt
-    cbar.update_ticks()
+def setting_label(generator, M):
+    """Points, generator and shape parameters, for the figure titles."""
+    points = (f"{n_space} x {n_time} grid" if sampling == "uniform"
+              else f"random points, seed {seed}")
+    eps = shape_parameters[generator]
+    return (rf"{flow_plots.GENERATOR_LABEL[generator]}, {points}, M = {M}, "
+            rf"$\varepsilon_t$ = {eps['ep_time']:g}, $\varepsilon_x$ = {eps['ep_space']:g}")
 
 
-def plot_comparison(t, x, U_ref, out, interior, boundary, generator):
-    """Figure 3 of the paper with both strategies.
+def plot(t, x, U_ref, out, interior, boundary, generator):
+    """Solution/error figure and Gauss--Newton convergence, as in burgers_1d.py."""
+    name = lambda base: flow_plots.figure_name(f"{base}_{sampling}", generator)
+    setting = setting_label(generator, len(interior) + len(boundary))
 
-    (a) collocation points over the true solution, (b) loss history Phi, (c) relative
-    error of the iterates, (d) contour of the error of the final solution (first
-    strategy), (e)-(g) time slices, (h) accepted step sizes alpha_k.
+    fig = plot_comparison(t, x, U_ref, out, interior, boundary)
+    fig.suptitle(rf"Viscous Burgers equation, $\nu$ = {nu:g}: setting of Chen et al. ({setting})")
+    fig.tight_layout()
+    flow_plots.finish(fig, name("burgers_chen_comparison"), save_figures)
+
+    runs = {flow_plots.STRATEGY_LABEL[s]: (r["result"], r["errors"], dict(color=flow_plots.STRATEGY_COLOR[s]))
+            for s, r in out.items()}
+    fig = flow_plots.plot_gauss_newton(
+        runs, rf"Viscous Burgers equation, $\nu$ = {nu:g}: Gauss--Newton convergence ({setting})")
+    flow_plots.finish(fig, name("burgers_chen_convergence"), save_figures)
+
+
+def plot_comparison(t, x, U_ref, out, interior, boundary):
+    """Top: predicted field of the first strategy with the collocation points, absolute error of
+    every strategy (one log color scale). Bottom: solutions at ``slice_times`` vs. Cole--Hopf.
+
+    U, U_ref : arrays [it, ix] on the grid (t, x); points are rows (t, x).
     """
-    with plt.rc_context(PAPER_STYLE):
-        fig, axes = plt.subplots(2, 4, figsize=(18, 8.2), constrained_layout=True)
-        Xg, Tg = np.meshgrid(x, t)
+    strategies_run = list(out)
+    n_cols = max(1 + len(strategies_run), len(slice_times))
+    fig, axes = plt.subplots(2, n_cols, figsize=(6 * n_cols, 9.5), squeeze=False)
+    errors = {s: np.abs(run["U"] - U_ref) for s, run in out.items()}
+    norm = flow_plots.error_norm(*errors.values())
 
-        ax = axes[0, 0]
-        cs = ax.contourf(Xg, Tg, U_ref, levels=40, cmap="coolwarm")
-        _scientific_colorbar(fig, cs, ax)
-        ax.scatter(interior[:, 1], interior[:, 0], marker="x", s=8, linewidths=0.6, color="C0",
-                   label="Interior nodes")
-        ax.scatter(boundary[:, 1], boundary[:, 0], marker="x", s=8, linewidths=0.6, color="C1",
-                   label="Boundary nodes", clip_on=False, zorder=3)
-        ax.legend(loc="upper right", framealpha=0.9)
-        ax.set(title="Collocation points", xlabel="$x$\n(a)", ylabel="$t$")
+    first = strategies_run[0]
+    ax = axes[0, 0]
+    flow_plots.plot_field(ax, x, t, out[first]["U"],
+                          f"Predicted solution {flow_plots.S_U}, {SHORT_LABEL[first]}", r"$s_{u,M}(t,x)$")
+    flow_plots.plot_points(ax, interior[:, ::-1], boundary[:, ::-1],
+                           r"Interior points $X_{\mathcal{L}^t}$",
+                           r"Boundary / initial points $X_{\mathcal{B}} \cup X_{\mathcal{B}_0}$", size=2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2)
 
+    for ax, s in zip(axes[0, 1:], strategies_run):
+        flow_plots.plot_field(ax, x, t, errors[s], rf"Absolute error $|s_{{u,M}} - u|$, {SHORT_LABEL[s]}",
+                              "Absolute error", cmap="inferno", norm=norm)
+    for ax in axes[0, :1 + len(strategies_run)]:
+        ax.set_xlabel("x")
+        ax.set_ylabel("Time t")
+    for ax in axes[0, 1 + len(strategies_run):]:
+        ax.axis("off")
+
+    for ax, ts in zip(axes[1], slice_times):
+        i = int(np.argmin(np.abs(t - ts)))
         for s, run in out.items():
-            res = run["result"]
-            style = dict(color=COLOR[s], marker="o", markersize=3, label=LABEL[s])
-            merits = res.merits
-            axes[0, 1].semilogy(np.arange(len(merits)), merits, **style)
-            axes[0, 2].semilogy(np.arange(len(run["errors"])), run["errors"], **style)
-            accepted = [h for h in res.history if h["alpha"] > 0]
-            axes[1, 3].plot([h["iter"] for h in accepted], [h["alpha"] for h in accepted], **style)
-        axes[0, 1].set(title="Loss function history", xlabel="Gauss-Newton step\n(b)")
-        axes[0, 2].set(title=r"Relative $L^2$ error of the iterates", xlabel="Gauss-Newton step\n(c)")
-        axes[1, 3].set(title=r"Accepted step size $\alpha_k$", xlabel="Gauss-Newton step\n(h)",
-                       ylim=(0, 1.08))
-        for ax in (axes[0, 1], axes[0, 2], axes[1, 3]):
-            ax.grid(True, which="major", linestyle=":", linewidth=0.6)
-            ax.xaxis.get_major_locator().set_params(integer=True)
-            ax.legend()
-
-        first = next(iter(out))
-        ax = axes[0, 3]
-        cs = ax.contourf(Xg, Tg, np.abs(out[first]["U"] - U_ref), levels=40, cmap="coolwarm")
-        _scientific_colorbar(fig, cs, ax)
-        diff = [f"max |u_{s} - u_{first}| = {np.abs(out[s]['U'] - out[first]['U']).max():.1e}"
-                for s in out if s != first]
-        ax.set(title="Contour of errors (" + first + ")" + ("\n" + ", ".join(diff) if diff else ""),
-               xlabel="$x$\n(d)", ylabel="$t$")
-
-        for ax, ts, label in zip(axes[1, :3], slice_times, "efg"):
-            i = int(np.argmin(np.abs(t - ts)))
-            ax.plot(x, U_ref[i], color="C0", label="true sol")
-            for s, run in out.items():
-                ax.plot(x, run["U"][i], label=f"numeric sol, {LABEL[s]}", **LINE[s])
-            ax.legend(loc="lower left")
-            ax.set(title=f"At time $t$ = {t[i]:g}", xlabel=f"$x$\n({label})")
-
-        points_label = (f"{n_space} x {n_time} grid" if sampling == "uniform"
-                        else f"random points, seed {seed}")
-        fig.suptitle(rf"Burgers' equation, $\nu$ = {nu:g}: full Gauss--Newton steps vs. Armijo backtracking "
-                     rf"({points_label}, M = {len(interior) + len(boundary)}, "
-                     rf"{flow_plots.GENERATOR_LABEL[generator]}, "
-                     rf"$\varepsilon_x$ = {shape_parameters[generator]['ep_space']:g}, "
-                     rf"$\varepsilon_t$ = {shape_parameters[generator]['ep_time']:g}, "
-                     rf"nuggets {nugget:g} / {lin_nugget:g})")
+            ax.plot(x, run["U"][i], color=flow_plots.STRATEGY_COLOR[s], label=flow_plots.STRATEGY_LABEL[s])
+        ax.plot(x, U_ref[i], "--", color="black", linewidth=0.8, label="Reference (Cole--Hopf)")
+        ax.set_title(f"Solution at t = {t[i]:.3f}")
+        ax.set_xlabel("x")
+        ax.set_ylabel("u(t,x)")
+        ax.grid()
+    axes[1, 0].legend()
+    for ax in axes[1, len(slice_times):]:
+        ax.axis("off")
     return fig
 
 

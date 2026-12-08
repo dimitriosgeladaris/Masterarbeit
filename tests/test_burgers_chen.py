@@ -24,6 +24,8 @@ def test_burgers_chen_example(monkeypatch, tmp_path, sampling):
         assert out[generator]["armijo"]["errors"][-1] < 0.1
         name = flow_plots.figure_name(f"burgers_chen_comparison_{sampling}", generator)
         assert (tmp_path / f"{name}.png").stat().st_size > 0
+        name = flow_plots.figure_name(f"burgers_chen_convergence_{sampling}", generator)
+        assert (tmp_path / f"{name}.png").stat().st_size > 0
 
 
 def test_random_points_on_their_sets(monkeypatch):
