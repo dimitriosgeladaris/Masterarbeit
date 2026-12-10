@@ -1,19 +1,59 @@
 """
-Generalized interpolation and reduced nonlinear optimal recovery.
+Generalized interpolation and nonlinear optimal recovery (thesis Section
+sec:generalized_recovery), shared by the Stokes, Navier--Stokes and Burgers solvers.
 
-Shared building blocks for the Stokes, Navier--Stokes and Burgers solvers
-(thesis Section "Generalized Interpolation and Nonlinear Optimal Recovery"):
+Idea
+----
+For an ordered family Lambda = (lambda_1, ..., lambda_M) of linearly independent
+functionals, the generalized Gram matrix (eq. gi_gramian)
 
-* ``FunctionalGroup`` / ``assemble_gram`` / ``evaluate_expansion``: ordered
-  families of collocation functionals, their generalized Gram matrix K_Lambda
-  and the evaluation of kernel expansions sum_j a_j lambda_j^y K(., y).
-  Functionals, points and components are selected exclusively through
-  ``kernels.VelocityPressureKernel.block``.
-* ``SPDSolver``: Cholesky factorization with symmetric diagonal scaling, used
-  for K_Lambda, the merit function and the linearized systems.
-* ``ReducedRecoveryProblem`` / ``gauss_newton``: Algorithm "Gauss--Newton
-  iteration with Armijo backtracking for the reduced recovery problem" with the
-  two modes 'full' (alpha = 1) and 'armijo'.
+    K_Lambda = ( lambda_i^x lambda_j^y K(x, y) )_{i,j=1..M}
+
+is s.p.d., and the minimum-norm interpolant of data z in R^M is (Theorem gi_minimum)
+
+    s_z = sum_j a_j v_{lambda_j},   v_lambda = lambda^y K(., y),   K_Lambda a = z,
+    ||s_z||^2_{H_K} = z^T K_Lambda^{-1} z.
+
+Linear problems (Stokes, Section sec:stokes) only need this. Nonlinear constraints of the
+partially affine form p(z) = z_0 + p~(z~) = r (eq. partially_affine) are eliminated by
+z_0 = r - p~(z~) (eq. elimination), which leaves the unconstrained problem (eq. reduced)
+
+    min_{z~}  Phi(z~) = ||rho(z~)||^2_{K_Lambda^{-1}},   rho(z~) = ( r - p~(z~), z~ ).
+
+It is solved by Gauss--Newton with Armijo backtracking (Algorithm alg:gn_recovery). Each
+step is itself a linear recovery with the linearized functionals A Lambda, A = [I_n  J_p~]
+(Theorem gn_linear, Remark gn_comp). Hence K_Lambda is assembled and factorized once, and
+every iteration only forms the n x n congruence A K_Lambda A^T (eq. congruence).
+
+Structure
+---------
+1. Functional families and Gram matrices (Section subsec:generalized_interpolant_intro):
+   FunctionalGroup, assemble_gram (K_Lambda) and evaluate_expansion (s = sum_j a_j v_j).
+   Functionals, points and components are selected exclusively through
+   kernels.VelocityPressureKernel.block.
+2. SPDSolver: Cholesky factorization of K_Lambda (merit, final coefficients) and of
+   A K_Lambda A^T (Gauss--Newton step).
+3. ReducedRecoveryProblem: rho, Phi, A K_Lambda A^T and z~_GN (Section
+   sec:abstract_non_linear_recovery). Problem classes supply p~ and J_p~, e.g.
+   navier_stokes.NavierStokesRecovery with p~ = P~ (eq. ns_reduced_recovery).
+4. gauss_newton_step / gauss_newton: Algorithm alg:gn_recovery.
+
+Notation (code -> thesis)
+-------------------------
+K -> K_Lambda,  P_tilde -> p~ (P~ in the Navier--Stokes section),  jacobian -> J_p~,
+zt -> z~,  delta -> Delta z~,  b -> b^old (eq. lambda_lin),  c -> solution of
+K^lin c = b^old,  dderiv -> d_k (eq. descent),  coeffs -> a = K_Lambda^{-1} rho(z~_out).
+
+Additions to the thesis (numerical, not part of the theory)
+-----------------------------------------------------------
+* mode='full': step-length alpha = 1, i.e. the full update z~^GN after eq.
+  gn_subproblem. Only used to compare with the Armijo variant of Algorithm alg:gn_recovery.
+* Safeguards in gauss_newton: the stop 'converged_merit', a maximal number of
+  backtracking steps and checks for non-finite values (see there).
+* SPDSolver: symmetric diagonal scaling (does not change any result) and an optional
+  nugget (changes the problem; zero by default).
+
+Dimitrios Geladaris 12/2026
 """
 
 from time import perf_counter
@@ -24,17 +64,25 @@ import scipy.linalg as sla
 import scipy.sparse as sp
 
 
-# ---------------------------------------------------------------------------
-# Functional families and Gram matrices
-# ---------------------------------------------------------------------------
+# =============================================================================
+# 1. Functional families and Gram matrices
+# =============================================================================
+# The thesis orders all functionals into one family Lambda = (lambda_1, ..., lambda_M).
+# Here Lambda is a list of groups, each holding all functionals of one type (momentum,
+# boundary values, divergence, ...) at a set of points. Its order fixes the order of
+# the rows of K_Lambda, of the data z and of the coefficients a.
+
+
 @dataclass
 class FunctionalGroup:
     """A block of functionals of one type at a set of points.
 
     ftype : functional type of ``VelocityPressureKernel`` ('L', 'V', 'D', 'G', 'P').
-    points: array (N, dim) or (N, 1 + dim).
-    mask  : optional boolean array (N, q) of retained components (gradient sets J_j).
+    points: array (N, dim) or (N, 1 + dim) for space--time points (t, x).
+    mask  : optional boolean array (N, q) of retained components (gradient sets J_j
+            of Section subsec:ns_collocation).
     name  : thesis label of the family (e.g. 'Lt', 'B', 'B0', 'D', 'U', 'G').
+    offset, size: position of the group in Lambda, set by ``setup_groups``.
     """
 
     ftype: str
@@ -46,11 +94,16 @@ class FunctionalGroup:
 
     @property
     def slice(self):
+        """Indices of the group in Lambda (rows of K_Lambda, entries of z and a)."""
         return slice(self.offset, self.offset + self.size)
 
 
 def setup_groups(kernel, groups):
-    """Compute sizes and offsets of an ordered family of functional groups."""
+    """Compute sizes and offsets of an ordered family of functional groups.
+
+    A group with q components per point contributes N q functionals, or only the
+    retained ones if a mask is given. Returns M, the total number of functionals.
+    """
     offset = 0
     for g in groups:
         g.points = np.atleast_2d(np.asarray(g.points, dtype=float))
@@ -66,16 +119,16 @@ def setup_groups(kernel, groups):
 
 
 def gram_block(kernel, g_row, g_col):
-    """Gram block between two functional groups."""
+    """Gram block (lambda_i^x mu_j^y K(x, y))_{i,j} between two functional groups."""
     return kernel.block(g_row.ftype, g_row.points, g_col.ftype, g_col.points,
                         row_mask=g_row.mask, col_mask=g_col.mask)
 
 
 def assemble_gram(kernel, groups, symmetric_fill=True):
-    """Generalized Gram matrix K_Lambda of an ordered family of groups.
+    """Generalized Gram matrix K_Lambda of an ordered family of groups (eq. gi_gramian).
 
-    With ``symmetric_fill`` only the upper block triangle is evaluated and the
-    lower part is filled by K_CA = K_AC^T (block-transpose symmetry).
+    K_Lambda is symmetric (Corollary gi_gramian). With ``symmetric_fill`` only the upper
+    block triangle is evaluated and the lower part is filled by K_CA = K_AC^T.
     """
     M = setup_groups(kernel, groups)
     K = np.zeros((M, M))
@@ -91,8 +144,11 @@ def assemble_gram(kernel, groups, symmetric_fill=True):
 
 
 def evaluate_expansion(kernel, ftype, X, groups, coeffs):
-    """Apply a functional of type ``ftype`` at points X to s = sum_j a_j lambda_j^y K(., y).
+    """Apply functionals of type ``ftype`` at points X to s = sum_j a_j v_{lambda_j}.
 
+    Since v_{lambda_j} = lambda_j^y K(., y) (Proposition riesz_matrix), mu(s) is the row
+    (mu^x lambda_j^y K(x, y))_j times a, i.e. a Gram block between mu and Lambda.
+    This evaluates the interpolant of eq. gi_solution and its derivatives.
     Returns a flat vector ordered by point and component.
     """
     X = np.atleast_2d(np.asarray(X, dtype=float))
@@ -104,17 +160,23 @@ def evaluate_expansion(kernel, ftype, X, groups, coeffs):
     return out
 
 
-# ---------------------------------------------------------------------------
-# Factorizations
-# ---------------------------------------------------------------------------
+# =============================================================================
+# 2. Cholesky factorization of s.p.d. Gram matrices
+# =============================================================================
 class SPDSolver:
     """Cholesky factorization of an s.p.d. matrix with symmetric diagonal scaling.
 
-    K is factorized as S^{-1} (L L^T) S^{-1} with S = diag(K)^{-1/2}. The scaling
-    does not change the solution or the quadratic form b^T K^{-1} b, but it
-    removes the large scale differences between value, gradient and
-    momentum functionals. ``nugget`` adds nugget * I to the scaled matrix
-    (relative to the unit diagonal); it is a regularization and is zero by default.
+    Used for K_Lambda (positive definite by Corollary gi_gramian) and for
+    K^lin = A K_Lambda A^T (positive definite by Remark gn_comp).
+
+    Relation to the thesis. Algorithm alg:gn_recovery factorizes K_Lambda = L L^T. Here the
+    scaled matrix S K S = L L^T with S = diag(K)^{-1/2} is factorized instead, i.e.
+    K = S^{-1} L L^T S^{-1}. Solutions and the quadratic form b^T K^{-1} b = ||L^{-1} S b||^2
+    are the same, but the scaling removes the large differences in magnitude between
+    value, gradient and momentum functionals.
+
+    ``nugget`` adds nugget * I to the scaled matrix, i.e. nugget * diag(K) to K. This is a
+    regularization that is not part of the thesis; it is zero by default.
     """
 
     def __init__(self, K, nugget=0.0):
@@ -137,33 +199,43 @@ class SPDSolver:
                 f"(nugget={nugget:g}). The matrix is numerically singular; increase the "
                 "shape parameters, coarsen the points or pass a small nugget.") from exc
         dL = np.diag(self.L)
-        # Cheap lower bound for the condition number of the scaled matrix.
+        # Lower bound for the condition number of the scaled matrix:
+        # cond(L L^T) = cond(L)^2 >= (max L_ii / min L_ii)^2.
         self.cond_estimate = float((dL.max() / dL.min()) ** 2)
 
     def solve(self, b):
+        """K^{-1} b = S (L L^T)^{-1} S b for a vector or a matrix of right-hand sides."""
         b = np.asarray(b, dtype=float)
         sb = self.scale[:, None] * b if b.ndim == 2 else self.scale * b
         x = sla.cho_solve((self.L, True), sb, check_finite=False)
         return self.scale[:, None] * x if b.ndim == 2 else self.scale * x
 
     def inv_quadratic(self, b):
-        """b^T K^{-1} b = ||L^{-1} S b||_2^2 (one forward substitution)."""
+        """b^T K^{-1} b = ||L^{-1} S b||_2^2 (one forward substitution).
+
+        For b = rho(z~) this is the merit Phi(z~) in the form of Remark armijo.
+        """
         w = sla.solve_triangular(self.L, self.scale * np.asarray(b, dtype=float), lower=True,
                                  check_finite=False)
         return float(w @ w)
 
 
-# ---------------------------------------------------------------------------
-# Reduced nonlinear optimal recovery and Gauss--Newton
-# ---------------------------------------------------------------------------
+# =============================================================================
+# 3. The reduced nonlinear recovery problem (Section sec:abstract_non_linear_recovery)
+# =============================================================================
 class ReducedRecoveryProblem:
-    """Reduced problem min_z~ ||rho(z~)||^2_{K^{-1}}, rho(z~) = (r - P~(z~), z~).
+    """Reduced problem (eq. reduced): min_z~ Phi(z~) = ||rho(z~)||^2_{K^{-1}}.
 
-    The constraint map is P(z) = z_0 + P~(z~) with z = (z_0, z~), z_0 in R^n.
-    Subclasses set ``self.K`` (M x M), ``self.K_solver`` (SPDSolver of K),
-    ``self.r`` (n,), ``self.n`` and implement ``P_tilde`` and ``jacobian``.
-    The default ``linearized_system`` forms A K A^T densely with A = [I_n  J];
-    problem classes may override it with a structured assembly.
+    The functionals are ordered as Lambda = (lambda_0, lambda~) with n constrained
+    functionals lambda_0 first, and the constraint map is p(z) = z_0 + p~(z~)
+    (eq. partially_affine), z = (z_0, z~), z_0 in R^n.
+
+    Subclasses set ``self.K`` (K_Lambda, M x M), ``self.K_solver`` (SPDSolver of K),
+    ``self.r`` (n,), ``self.n``, ``self.M`` and implement ``P_tilde`` (p~) and
+    ``jacobian`` (J_p~, n x (M - n), dense or sparse).
+    The default ``linearized_system`` forms A K A^T densely; problem classes may
+    override it with a structured assembly (e.g. eqs. ns_linearized_cross_blocks and
+    ns_linearized_momentum_block in navier_stokes.py).
     """
 
     n: int
@@ -171,28 +243,39 @@ class ReducedRecoveryProblem:
     r: np.ndarray
     K: np.ndarray
     K_solver: SPDSolver
-    lin_nugget: float = 0.0
+    lin_nugget: float = 0.0       # nugget of A K A^T (not in the thesis; zero by default)
 
     def P_tilde(self, zt):
+        """p~(z~) in R^n."""
         raise NotImplementedError
 
     def jacobian(self, zt):
+        """J_p~(z~) in R^{n x (M - n)}."""
         raise NotImplementedError
 
     def rho(self, zt):
+        """rho(z~) = (r - p~(z~), z~): the feasible data vector, p(rho(z~)) = r (eq. elimination)."""
         return np.concatenate([self.r - self.P_tilde(zt), zt])
 
     def merit(self, zt):
-        """Phi(z~) = rho(z~)^T K^{-1} rho(z~), via the Cholesky factor of K."""
+        """Phi(z~) = rho(z~)^T K^{-1} rho(z~) (eq. merit), via the Cholesky factor of K.
+
+        Phi(z~) is the squared RKHS norm of the interpolant s_{rho(z~)} (Theorem gi_minimum).
+        """
         return self.K_solver.inv_quadratic(self.rho(zt))
 
     def A_matrix(self, J):
-        """A = [I_n  J] as a dense array (for checks; never needed by the iteration)."""
+        """A = [I_n  J] (eq. A_factorisation) as a dense array (for checks; never needed by the iteration)."""
         J = J.toarray() if sp.issparse(J) else np.asarray(J)
         return np.hstack([np.eye(self.n), J])
 
     def linearized_system(self, zt, J):
-        """Return K_lin = A K A^T for A = [I_n  J] (dense reference implementation)."""
+        """Return K^lin = A K A^T for A = [I_n  J] (eq. congruence, dense reference implementation).
+
+        With the blocks K = [[K_00, K_0~], [K_~0, K_~~]] of the partition (lambda_0, lambda~):
+            A K A^T = K_00 + K_0~ J^T + J K_~0 + J K_~~ J^T.
+        It is the Gram matrix of the linearized functionals mu = A lambda (eq. lambda_lin).
+        """
         n = self.n
         K = self.K
         KJt = K[:, n:] @ (J.T.toarray() if sp.issparse(J) else J.T)       # K[:, free] J^T
@@ -201,17 +284,24 @@ class ReducedRecoveryProblem:
         return 0.5 * (Klin + Klin.T)
 
     def gn_free_data(self, c, J):
-        """Free coordinates of K A^T c, i.e. z~_GN = K[n:, :n] c + K[n:, n:] J^T c."""
+        """z~^GN: the last M - n entries of lambda(s^GN) = K A^T c (eq. gn_datavector).
+
+        Only the rows K[n:, :] are needed: z~^GN = K[n:, :n] c + K[n:, n:] J^T c.
+        """
         n = self.n
         return self.K[n:, :n] @ c + self.K[n:, n:] @ (J.T @ c)
 
 
+# =============================================================================
+# 4. Gauss--Newton iteration (Algorithm alg:gn_recovery)
+# =============================================================================
 @dataclass
 class GaussNewtonResult:
     """Output of ``gauss_newton``.
 
-    z_tilde     : final free data z~.
-    z, coeffs   : feasible data z = rho(z~) and the coefficients K^{-1} z of the field.
+    z_tilde     : final free data z~^out.
+    z, coeffs   : feasible data z^out = rho(z~^out) and the coefficients a = K^{-1} z^out
+                  of the recovered field s = sum_j a_j v_{lambda_j} (Remark armijo).
     termination : reason for stopping (see ``gauss_newton``).
     n_iter      : number of accepted steps.
     history     : one dict per iteration (iter, merit, step_norm, alpha, backtracks, ...).
@@ -243,11 +333,14 @@ class GaussNewtonResult:
 
 
 def gauss_newton_step(problem, zt):
-    """One linearized recovery solve at z~ (Remark "Computational formulation").
+    """One linearized recovery solve at z~ (Theorem gn_linear, Remark gn_comp).
 
-    Evaluates J = DP~(z~), forms A K A^T, solves (A K A^T) c = r - P~(z~) + J z~
-    by Cholesky and returns the search direction Delta = z~_GN - z~ together
-    with c and b (needed for the Armijo directional derivative).
+    Lines 4-10 of Algorithm alg:gn_recovery:
+        J = J_p~(z~),  b = r - p~(z~) + J z~  (eq. lambda_lin),
+        (A K A^T) c = b                       (Cholesky, n x n),
+        z~^GN = (K A^T c)[n:]                  (eq. gn_datavector),
+        Delta = z~^GN - z~.
+    Returns Delta together with c, b (for the directional derivative, eq. descent) and J.
     """
     J = problem.jacobian(zt)
     b = problem.r - problem.P_tilde(zt) + J @ zt
@@ -260,26 +353,38 @@ def gauss_newton_step(problem, zt):
 def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
                  sigma=1e-4, beta=0.5, max_backtracks=40, merit_rtol=1e-12, verbose=False,
                  callback=None):
-    """Gauss--Newton iteration for the reduced recovery problem.
+    """Gauss--Newton iteration for the reduced recovery problem (Algorithm alg:gn_recovery).
 
-    mode='full'   : full Gauss--Newton steps, alpha = 1.
-    mode='armijo' : backtracking on Phi(z~) = rho^T K^{-1} rho with the Armijo
-                    condition Phi(z~ + a D) <= Phi(z~) + sigma a d,
-                    d = -2 (Phi(z~) - b^T c) (Lemma "Descent property").
+    mode='armijo' : Algorithm alg:gn_recovery. The step length alpha in {1, beta, beta^2, ...}
+                    is the largest one with the Armijo condition (eq. armijo)
+                        Phi(z~ + alpha Delta) <= Phi(z~) + sigma alpha d,
+                    where d = -2 (Phi(z~) - b^T c) < 0 is the directional derivative of
+                    Phi along Delta (Lemma gn_descent).
+    mode='full'   : full Gauss--Newton steps, alpha = 1 (the update z~^GN after eq.
+                    gn_subproblem). Not part of the algorithm; kept for comparison.
+
+    Initial guess: z~^(0) = 0 unless ``zt0`` is given (tol = epsilon, max_iter = k_max).
+
     Termination reasons:
-      'converged'          ||D|| <= tol (1 + ||z~||)  (Algorithm 1),
-      'converged_merit'    (armijo) -d <= merit_rtol max(Phi, 1): the predicted
-                           decrease is below the floating-point resolution of Phi,
-                           where the Armijo test is decided by round-off,
-      'max_iter', 'line_search_failed' (no alpha >= beta^max_backtracks accepted),
-      'nonfinite'.
-    The feasible field is always recovered from rho(z~_out).
+      'converged'          ||Delta|| <= tol (1 + ||z~||), as in Algorithm alg:gn_recovery.
+      'converged_merit'    (armijo only, not in the thesis) -d <= merit_rtol max(Phi, 1):
+                           the predicted decrease is below the floating-point resolution
+                           of Phi, so the Armijo test would be decided by round-off.
+      'max_iter'           k_max steps without convergence.
+      'line_search_failed' (not in the thesis) no alpha >= beta^max_backtracks accepted.
+                           In exact arithmetic the backtracking terminates (Remark armijo).
+      'nonfinite'          (not in the thesis) Delta or Phi is not finite.
+
+    In every case the field is recovered from the feasible data rho(z~_out), so it
+    satisfies the nonlinear constraints exactly (Remark armijo).
+
     ``callback(k, z~)``, if given, is called for the initial iterate (k = 0) and after
     every accepted step (k = 1, 2, ...); history entries also carry the elapsed
     wall-clock time ``time`` (seconds since the start, at the end of the iteration).
     """
     if mode not in ("full", "armijo"):
         raise ValueError("mode must be 'full' or 'armijo'.")
+    # Algorithm alg:gn_recovery, lines 1-2 (the factor of K_Lambda is problem.K_solver).
     zt = np.zeros(problem.M - problem.n) if zt0 is None else np.array(zt0, dtype=float)
     phi = problem.merit(zt)
     history = []
@@ -288,29 +393,35 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
     if callback is not None:
         callback(0, zt)
     for k in range(max_iter):
+        # Lines 4-10: search direction from the linearized recovery problem.
         delta, c, b, _ = gauss_newton_step(problem, zt)
         step_norm = float(np.linalg.norm(delta))
         if not np.isfinite(step_norm):
             termination = "nonfinite"
             break
+        # Lines 11-13: stop on a small step.
         if step_norm <= tol * (1.0 + np.linalg.norm(zt)):
             history.append(dict(iter=k, merit=phi, step_norm=step_norm, alpha=0.0,
                                 backtracks=0, merit_new=phi, time=perf_counter() - t_start))
             termination = "converged"
             break
         alpha, n_bt = 1.0, 0
-        # Directional derivative of Phi along delta (Lemma "Descent property").
+        # Line 14: directional derivative of Phi along delta (eq. descent), at no extra cost.
         dderiv = -2.0 * (phi - float(b @ c))
         if mode == "armijo" and -dderiv <= merit_rtol * max(phi, 1.0):
-            # The predicted decrease is below the precision with which Phi (and the
-            # Armijo test) can be evaluated: z~ is stationary to working accuracy.
+            # Safeguard (not in the thesis): the predicted decrease is below the precision
+            # with which Phi (and the Armijo test) can be evaluated, so z~ is stationary
+            # to working accuracy.
             history.append(dict(iter=k, merit=phi, step_norm=step_norm, alpha=0.0,
                                 backtracks=0, merit_new=phi, dderiv=dderiv,
                                 time=perf_counter() - t_start))
             termination = "converged_merit"
             break
+        # Line 15: trial with the full step alpha = 1.
         phi_trial = problem.merit(zt + delta)
         if mode == "armijo":
+            # Lines 16-19: backtracking alpha <- beta alpha until the Armijo condition holds.
+            # Non-finite trial values are rejected; at most max_backtracks reductions.
             while not (np.isfinite(phi_trial) and phi_trial <= phi + sigma * alpha * dderiv):
                 if n_bt >= max_backtracks:
                     break
@@ -322,6 +433,7 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
                                     backtracks=n_bt, merit_new=phi, time=perf_counter() - t_start))
                 termination = "line_search_failed"
                 break
+        # Line 20: accept the step (mode='full': always alpha = 1).
         zt = zt + alpha * delta
         history.append(dict(iter=k, merit=phi, step_norm=step_norm, alpha=alpha,
                             backtracks=n_bt, merit_new=phi_trial, dderiv=dderiv,
@@ -334,6 +446,7 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
         if not np.isfinite(phi):
             termination = "nonfinite"
             break
+    # Lines 22-23: feasible data z^out = rho(z~^out) and coefficients a = K_Lambda^{-1} z^out.
     z = problem.rho(zt)
     coeffs = problem.K_solver.solve(z)
     n_iter = len([h for h in history if h["alpha"] > 0])

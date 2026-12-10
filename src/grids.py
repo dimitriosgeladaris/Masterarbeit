@@ -1,7 +1,7 @@
 """
 Equidistant collocation grids on boxes and space--time cylinders.
 
-Stationary problems use rows x (shape (N, d)); time-dependent problems use
+Stationary problems use rows x (shape (N, d)) while time-dependent problems use
 rows (t, x) (shape (N, 1 + d)).
 """
 
