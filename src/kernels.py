@@ -1,76 +1,55 @@
 """
 Kernels for the Stokes, Navier--Stokes and Burgers recovery.
 
-* Radial generators of the thesis (Table "div_free_radial_h"): the Gaussian
-  (Example "Gaussian") and the Matern function of minimal order tau = (d+5)/2
-  (Example "Explicit Matern profiles"). They are used for every factor of the
-  kernels: the velocity generator varphi_u, the pressure kernel varphi_p and the
-  temporal factor psi (the same family in dimension 1).
-* Matrix-valued velocity--pressure kernels K = psi(t - t') diag(W, varphi_p) and
-  their collocation functionals (see below).
+Idea
+----
+All solvers use the joint velocity--pressure kernel (eqs. stokes_joint_kernel,
+ns_product_kernel)
+
+    K((t, x), (t', x')) = psi(t - t') diag( W(x - x'), varphi_p(x - x') ),
+
+and need its generalized Gram blocks [lambda^x mu^x' K] for the collocation
+functionals (momentum, velocity, divergence, gradient, pressure). Every factor
+is built from a radial generator, so each block is a combination of Cartesian
+derivatives of radial functions. These are computed from the derivatives of the
+generator in the squared distance s = ||z||^2 (Section 2), which never forms
+quotients like phi'(r)/r and gives the coincident-point limits (z = 0) exactly.
+
+Structure
+---------
+1. Radial generators: Gaussian and Matern of minimal order (d+5)/2, used for
+   varphi_u, varphi_p and (with d = 1) the temporal factor psi.
+2. Radial calculus: derivative tensors and Laplacians of z -> g(||z||^2).
+3. Velocity kernels W: varphi_u I_d (eq. stokes_diagonal_kernel) and the
+   projected Phi_div (eq. Phi_div). Both provide the tensors D^m Delta^j W.
+4. Pressure kernel varphi_p.
+5. VelocityPressureKernel: assembles the Gram blocks, incl. the temporal factor.
 
 Dimitrios Geladaris 12/2026
 """
 
 from abc import ABC, abstractmethod
 from fractions import Fraction
+from math import factorial
 
 import numpy as np
 from scipy.special import gammainc, gamma as gamma_function
 
 
 # =============================================================================
-# Matrix-valued velocity--pressure kernels for the Stokes, Navier--Stokes and
-# Burgers solvers (thesis Sections "Optimal Recovery for the Stokes Equations"
-# and "Nonlinear Optimal Recovery for the Navier--Stokes Equations").
+# 1. Radial generators
 # =============================================================================
-#
-# Conventions
-# -----------
-# * A spatial generator is radial, varphi(z) = phi(||z||_2). We write it in the
-#   squared distance s = ||z||^2 as varphi(z) = f(s). All Cartesian derivatives
-#   of z -> f(||z||^2) are polynomials in z whose coefficients are the
-#   s-derivatives f^(k)(s):
-#       d_a f             = 2 f'  z_a
-#       d_a d_b f         = 2 f'  delta_ab + 4 f'' z_a z_b
-#       d_a d_b d_c f     = 4 f'' S3_abc   + 8 f''' z_a z_b z_c
-#       d_a d_b d_c d_e f = 4 f'' S4_abce  + 8 f''' S6_abce + 16 f'''' z_a z_b z_c z_e
-#   with the symmetrised products S3, S4, S6 defined below. The coefficients
-#   f^(k)(s) are smooth at s = 0, so the exact coincident-point limits (x = x',
-#   also for t != t') are obtained by evaluating the same expressions at r = 0;
-#   no quotient such as phi'(r)/r is ever formed. Dictionary to the radial
-#   quotients of the thesis (eqs. radial_first -- radial_origin):
-#       phi'(r)/r = 2 f',     phi''(r) = 2 f' + 4 s f'',
-#       b_0(r)/r^2 = (phi'' - phi'/r)/r^2 = 4 f'',
-#       Delta phi   = 2 d f' + 4 s f'',
-#       Delta^2 phi = 4 d (d+2) f'' + 16 (d+2) s f''' + 16 s^2 f''''.
-#   At r = 0 this gives phi''(0) = 2 f'(0), phi''''(0) = 12 f''(0), hence the
-#   thesis limits Delta phi(0) = d phi''(0), Delta^2 phi(0) = d(d+2)/3 phi''''(0).
-# * The radial average h of eq. (div_free_radial_h) is written as h(r) = q(s).
-#   Its s-derivatives satisfy q^(k)(0) = f^(k)(0)/(d+2k). With H(z) = h(r) z =
-#   grad Q(z) (Q' = q/2 in s), Proposition "Projected kernel for radial
-#   functions" reads Phi_div = varphi I_d - Hess Q, i.e.
-#       Phi_div(z) = (f - q) I_d - 2 q' z z^T,
-#   so A = phi - h = f - q and B = (d h - phi)/r^2 = -2 q' in the thesis'
-#   notation. Moreover Delta Q = varphi (ODE r h' = phi - d h), which gives
-#   Delta Phi_div = Delta varphi I_d - Hess varphi = -Phi_diff[varphi]
-#   (eq. div_free_projected_laplacian). Hence Laplacians of Phi_div only need
-#   derivatives of varphi, exactly as in eq. (stokes_divfree_entries).
-# * Kernel arguments: a row functional acts on the first argument (t, x), a
-#   column functional on the second argument (t', x'). With z = x - x' and
-#   theta = t - t' we have d/dx = d/dz and d/dx' = -d/dz, d/dt = d/dtheta and
-#   d/dt' = -d/dtheta; every derivative in the second argument carries a sign.
-# * Point arrays: stationary problems use rows x (shape (N, d)); time-dependent
-#   problems use rows (t, x) (shape (N, 1 + d)), as in grids.py.
+# A generator varphi(z) = phi(r), r = ||z||_2, is stored as f(s) = phi(sqrt(s)),
+# s = r^2. A profile returns the s-derivatives f^(k)(s) and q^(k)(s) of the
+# radial average h(r) = q(s) of eq. (div_free_radial_h), which Phi_div needs.
+# Shape parameter ep: r -> ep r in phi and h (Remark div_free_radial_scaling).
 
 
 def _ball_moment(n, x):
-    """I_n(x) = int_0^1 t^(n-1) exp(-x t^2) dt for x >= 0 and n > 0.
+    """I_n(x) = int_0^1 t^(n-1) exp(-x t^2) dt = gamma(n/2, x) / (2 x^(n/2)),  I_n(0) = 1/n.
 
-    As in Example "Gaussian" (eq. div_free_radial_h):
-        I_n(x) = gamma(n/2, x) / (2 x^(n/2))   for x > 0,     I_n(0) = 1/n,
-    with the lower incomplete gamma function gamma(a, x) = gammainc(a, x) Gamma(a).
-    For n = d and x = r^2 this is h(r), with h(0) = phi(0) / d.
+    gamma(a, x) is the lower incomplete gamma function. For n = d and x = r^2 this
+    is the Gaussian radial average h(r) (Example div_free_gaussian).
     """
     x = np.asarray(x, dtype=float)
     pos = x > 0
@@ -82,11 +61,8 @@ def _ball_moment(n, x):
 class RadialProfile(ABC):
     """Radial generator varphi(z) = phi(||z||) = f(||z||^2) on R^dim.
 
-    Subclasses return the s-derivatives f^(k)(s) and the s-derivatives of the
-    radial average h(r) = q(s) of eq. (div_free_radial_h), evaluated at s = r^2.
-    ``smoothness`` is the largest n such that varphi is C^n on R^dim; derivative
-    tensors of order <= smoothness are exact at s = 0 (see the subclasses), higher
-    ones are only defined for z != 0.
+    ``smoothness`` is the largest n with varphi in C^n(R^dim). Derivative tensors
+    of order <= smoothness are exact at z = 0; higher ones exist only for z != 0.
     """
 
     smoothness = np.inf
@@ -97,13 +73,13 @@ class RadialProfile(ABC):
 
     @abstractmethod
     def f(self, s, k):
-        """k-th derivative of f with respect to s, evaluated at s (array)."""
+        """k-th s-derivative of f at s (array)."""
 
     def h(self, s, k):
-        """k-th s-derivative of the radial average h, evaluated at s."""
+        """k-th s-derivative of the radial average h(r) = q(s) at s."""
         raise NotImplementedError(f"{self.name}: radial average h not available.")
 
-    # Thesis notation (radius-based), used for documentation and tests.
+    # Radius-based thesis notation phi(r), h(r) (used in tests and plots).
     def phi(self, r):
         return self.f(np.asarray(r, float) ** 2, 0)
 
@@ -115,12 +91,10 @@ class RadialProfile(ABC):
 
 
 class GaussianProfile(RadialProfile):
-    """Gaussian phi(r) = exp(-(ep r)^2), i.e. f(s) = exp(-ep^2 s).
+    """Gaussian phi(r) = exp(-(ep r)^2), i.e. f(s) = exp(-ep^2 s) (Example div_free_gaussian).
 
-    Radial average (Example "Gaussian" with the scaling remark):
-        h(r) = gamma(d/2, (ep r)^2) / (2 (ep r)^d),
-    e.g. h(r) = (1 - exp(-(ep r)^2)) / (2 (ep r)^2) for d = 2. Its
-    s-derivatives are q^(k)(s) = (-ep^2)^k I_{d+2k}(ep^2 s).
+    Radial average h(r) = gamma(d/2, (ep r)^2) / (2 (ep r)^d), with s-derivatives
+    q^(k)(s) = (-ep^2)^k I_{d+2k}(ep^2 s) (differentiate under the integral in I_n).
     """
 
     name = "gauss"
@@ -134,13 +108,18 @@ class GaussianProfile(RadialProfile):
         return (-a) ** k * _ball_moment(self.dim + 2 * k, a * np.asarray(s, float))
 
 
-def _matern_laurent(k):
-    """Coefficients a_j of D^k [exp(-u) (u^2 + 3u + 3)] = exp(-u) sum_j a_j u^j, D = (1/u) d/du.
+def _matern_derivative_coefficients(k, n=2):
+    """Coefficients a_j of D^k [exp(-u) P_n(u)] = exp(-u) sum_j a_j u^j, D = (1/u) d/du.
 
-    Exact rationals; D(exp(-u) u^j) = exp(-u) (j u^(j-2) - u^(j-1)). For k >= 3 negative
-    powers appear (the generator is only C^4). All a_j of one k have the sign (-1)^k.
+    P_n is the polynomial of the half-integer Bessel function (DLMF 10.49.1, 10.49.12),
+        u^(n+1/2) K_(n+1/2)(u) = sqrt(pi/2) exp(-u) P_n(u),
+        P_n(u) = sum_j p_(n,j) u^j,   p_(n,j) = (2n-j)! / (2^(n-j) (n-j)! j!),   e.g. P_2 = u^2 + 3u + 3.
+    D maps exp(-u) u^j to exp(-u) (j u^(j-2) - u^(j-1)). Exact rationals; returns the
+    sorted pairs (j, a_j). For k <= n, a_j = (-1)^k p_(n-k,j) (Remark div_free_matern_numerics);
+    negative powers j appear for k > n (the generator is only C^(2n)).
     """
-    coeffs = {0: Fraction(3), 1: Fraction(3), 2: Fraction(1)}
+    coeffs = {j: Fraction(factorial(2 * n - j), 2 ** (n - j) * factorial(n - j) * factorial(j))
+              for j in range(n + 1)}
     for _ in range(k):
         new = {}
         for j, a in coeffs.items():
@@ -151,47 +130,48 @@ def _matern_laurent(k):
 
 
 class MaternProfile(RadialProfile):
-    """Matern function of minimal order tau = (d+5)/2 (Example "Explicit Matern profiles").
+    """Matern function phi_tau of eq. (div_free_matern_function), half-integer Bessel order n + 1/2.
 
-    eq. (div_free_matern_function) with Bessel order tau - d/2 = 5/2:
-        phi(r) = c_tau sqrt(pi/2) exp(-r) (r^2 + 3 r + 3),   c_tau = 2^(1-tau) / Gamma(tau),
-    e.g. phi_{7/2}(r) = exp(-r) (r^2 + 3r + 3) / 15 for d = 2 and
-    phi_4(r) = sqrt(pi/2) exp(-r) (r^2 + 3r + 3) / 48 for d = 3; hat(varphi) = (1 + ||omega||^2)^(-tau).
-    It is the smallest such order with tau > d/2 + 2, so varphi is C^4 (not C^5) on R^d,
-    exactly what the momentum x momentum blocks of phi I_d and Phi_div need. In d = 1
-    (temporal factor psi, Burgers) tau = 3. Shape parameter: r -> ep r.
+    With tau = d/2 + n + 1/2 and c_tau = 2^(1-tau) / Gamma(tau), Lemma div_free_matern gives
+        phi(r) = c_tau sqrt(pi/2) exp(-r) P_n(r),      hat(varphi) = (1 + ||omega||^2)^(-tau),
+    and varphi is C^(2n), not C^(2n+1). The default n = 2 is the minimal order
+    tau = (d+5)/2 > d/2 + 2 of the thesis (Example div_free_matern; C^4, enough for all Stokes
+    blocks of varphi I_d and Phi_div), e.g. phi_{7/2}(r) = exp(-r)(r^2 + 3r + 3)/15 for d = 2;
+    in d = 1 (psi) tau = 3.
 
-    s-derivatives. With D = (1/r) d/dr, f^(k)(s) = 2^(-k) D^k phi, a closed form
-    exp(-r) sum_j a_j r^j (``_matern_laurent``). For k >= 3 it is singular at s = 0
-    (a_j with j < 0), but in a Cartesian derivative tensor of order n <= 4, f^(k) multiplies
-    a monomial of degree 2k - n in z, so these terms vanish at z = 0 and are set to 0 there:
-    this gives the exact coincident-point limits of all derivatives up to order 4, e.g.
-    Delta^2 phi(0) = d (d+2)/3 phi''''(0) (eq. radial_origin).
+    s-derivatives (Remark div_free_matern_numerics). f^(k)(s) = 2^(-k) D^k phi with
+    D = (1/r) d/dr, a sum exp(-r) a_j r^j (``_matern_derivative_coefficients``); for k <= n this is
+    c_tau sqrt(pi/2) (-1/2)^k exp(-r) P_(n-k)(r). For k > n it is singular at s = 0, but in a
+    derivative tensor of order m <= 2n it multiplies a z-monomial of degree 2k - m > 0; it is
+    therefore set to 0 at s = 0, which gives the exact limits, e.g.
+    Delta^2 phi(0) = d(d+2)/3 phi''''(0) (eq. radial_origin).
 
-    Radial average. By eq. (div_free_radial_h), q(s) = h(r) = int_0^1 t^(d-1) f(s t^2) dt, so
-    q^(k)(s) = int_0^1 t^(d-1+2k) f^(k)(s t^2) dt = 2^(-k) r^(-d-2k) int_0^r u^(d-1+2k) D^k phi(u) du.
-    Each term u^m exp(-u) integrates to the lower incomplete gamma function gamma(m+1, r)
-    (as for the Gaussian, eq. div_free_radial_h), hence
-        q^(k)(s) = 2^(-k) c_tau sqrt(pi/2) r^(-d-2k) sum_j a_j gamma(d + 2k + j, r),
-    a sum of terms of one sign. For k = 0 this is the thesis' h_{7/2} (eq. div_free_matern_h_2d)
-    and h_4 (recursion div_free_matern_recursion), written without the cancellation of
-    1 - exp(-r)(...) at small r. At r = 0: q^(k)(0) = f^(k)(0)/(d+2k), in particular
-    h(0) = phi(0)/d; the singular q^(k), k >= 3, are set to 0 as above.
+    Radial average. Differentiating q(s) = int_0^1 t^(d-1) f(s t^2) dt under the integral
+    (Remark div_free_matern_numerics) and integrating u^m exp(-u) to the lower incomplete gamma
+    function gives
+        q^(k)(s) = 2^(-k) c_tau sqrt(pi/2) r^(-d-2k) sum_j a_j gamma(d + 2k + j, r);
+    for k = 0 this is eq. (div_free_matern_gamma). All a_j of one k have the sign (-1)^k, so
+    there is no cancellation at small r. At r = 0: q^(k)(0) = f^(k)(0) / (d + 2k), in
+    particular h(0) = phi(0)/d (Lemma div_free_matern); singular terms are set to 0.
     """
 
     name = "matern"
-    smoothness = 4
+    BESSEL_N = 2
 
     def __init__(self, dim, ep=1.0):
         super().__init__(dim, ep)
-        self.tau = (self.dim + 5) / 2.0
+        self.tau = (self.dim + 2 * self.BESSEL_N + 1) / 2.0
         self.c = 2.0 ** (1.0 - self.tau) / gamma_function(self.tau) * np.sqrt(np.pi / 2.0)
-        self._laurent = {}
+        self._coefficients = {}
+
+    @property
+    def smoothness(self):
+        return 2 * self.BESSEL_N
 
     def _terms(self, k):
-        if k not in self._laurent:
-            self._laurent[k] = _matern_laurent(k)
-        return self._laurent[k]
+        if k not in self._coefficients:
+            self._coefficients[k] = _matern_derivative_coefficients(k, self.BESSEL_N)
+        return self._coefficients[k]
 
     def f(self, s, k):
         a = self.ep ** 2
@@ -202,7 +182,7 @@ class MaternProfile(RadialProfile):
         for j, c in self._terms(k):
             if j == 0:
                 value = value + c
-            else:      # rho^j -> 0 at rho = 0 for j > 0; j < 0: see the class docstring
+            else:      # r^j -> 0 for j > 0; singular j < 0 set to 0 (see above)
                 value = value + np.where(pos, c * rho_safe ** j, 0.0)
         return a ** k * 2.0 ** (-k) * self.c * np.exp(-rho) * value
 
@@ -226,13 +206,49 @@ PROFILE_CLASSES = {"Gaussian": GaussianProfile, "Matern": MaternProfile}
 
 
 def make_profile(name, dim, ep):
-    """Instantiate a radial generator by name: 'Gaussian' or 'Matern' (minimal order (d+5)/2)."""
+    """Radial generator by name: 'Gaussian' or 'Matern' (minimal order (d+5)/2)."""
     if name not in PROFILE_CLASSES:
         raise ValueError(f"Unknown radial generator '{name}'. Available: {', '.join(PROFILE_CLASSES)}")
     return PROFILE_CLASSES[name](dim=dim, ep=ep)
 
 
-# --- symmetrised tensor products used by the radial derivative formulas ------
+# =============================================================================
+# 2. Radial derivatives in s = ||z||^2
+# =============================================================================
+# For G(z) = g(||z||^2) every Cartesian derivative is a polynomial in z with the
+# s-derivatives of g as coefficients (d_a s = 2 z_a):
+#     d_a G             = 2 g'  z_a
+#     d_a d_b G         = 2 g'  delta_ab + 4 g'' z_a z_b
+#     d_a d_b d_c G     = 4 g'' S3_abc   + 8 g''' z_a z_b z_c
+#     d_a d_b d_c d_e G = 4 g'' S4_abce  + 8 g''' S6_abce + 16 g'''' z_a z_b z_c z_e
+# with the symmetrised products S3, S4, S6 below. The Laplacian is again radial,
+#     (Delta g)^(k)(s) = (2d + 4k) g^(k+1)(s) + 4 s g^(k+2)(s),
+# so Delta^2 G, Delta^3 G follow by iteration. Relation to the thesis formulas
+# (eqs. radial_first -- radial_fourth): phi'(r)/r = 2 f', (phi'' - phi'/r)/r^2 = 4 f'',
+# Delta phi = 2d f' + 4 s f''. The coefficients are smooth at s = 0, so evaluating
+# them there yields the limits of eq. (radial_origin), e.g. Delta phi(0) = d phi''(0).
+#
+# Divergence-free kernels use, for a radial G, the differential construction
+#     Phi_diff[G] = (-Delta I_d + grad grad^T) G                (eq. div_free_standard_kernel).
+
+
+class _LazyDerivs:
+    """k -> g^(k)(s) for one array s, each derivative computed once on demand."""
+
+    def __init__(self, fun, s):
+        self.fun, self.s, self.cache = fun, s, {}
+
+    def __call__(self, k):
+        if k not in self.cache:
+            self.cache[k] = self.fun(self.s, k)
+        return self.cache[k]
+
+
+def _laplacian(g, s, d):
+    """s-derivatives of Delta G from those of g (eq. radial_laplacian in s)."""
+    return _LazyDerivs(lambda s_, k: (2.0 * d + 4.0 * k) * g(k + 1) + 4.0 * s_ * g(k + 2), s)
+
+
 def _sym3(Z, I):
     """S3_abc = delta_ab z_c + delta_ac z_b + delta_bc z_a."""
     return (np.einsum("ab,...c->...abc", I, Z)
@@ -258,81 +274,80 @@ def _sym6(Z, I):
             + np.einsum("ce,...ab->...abce", I, zz))
 
 
-def _radial_derivatives(Z, g, orders):
-    """Cartesian derivatives of z -> G(||z||^2) from its s-derivatives.
-
-    g is a callable k -> G^(k)(s) (arrays shaped like Z[..., 0]). Returns a dict
-    with the requested entries 'grad' (..., d), 'hess' (..., d, d),
-    'd3' (..., d, d, d) and 'd4' (..., d, d, d, d).
-    """
+def _radial_derivative(Z, g, m):
+    """D^m G(z) for G(z) = g(||z||^2), m = 0, ..., 4; Z (..., d) -> (..., d, ..., d) (m axes)."""
     d = Z.shape[-1]
     I = np.eye(d)
-    out = {}
-    if "grad" in orders:
-        out["grad"] = 2.0 * g(1)[..., None] * Z
-    if "hess" in orders:
-        out["hess"] = (2.0 * g(1)[..., None, None] * I
-                       + 4.0 * g(2)[..., None, None] * np.einsum("...a,...b->...ab", Z, Z))
-    if "d3" in orders:
-        out["d3"] = (4.0 * g(2)[..., None, None, None] * _sym3(Z, I)
-                     + 8.0 * g(3)[..., None, None, None]
-                     * np.einsum("...a,...b,...c->...abc", Z, Z, Z))
-    if "d4" in orders:
-        out["d4"] = (4.0 * g(2)[..., None, None, None, None] * _sym4(I)
-                     + 8.0 * g(3)[..., None, None, None, None] * _sym6(Z, I)
-                     + 16.0 * g(4)[..., None, None, None, None]
-                     * np.einsum("...a,...b,...c,...e->...abce", Z, Z, Z, Z))
-    return out
+    c = lambda k: g(k)[(...,) + (None,) * m]          # coefficient g^(k)(s) on the m tensor axes
+    if m == 0:
+        return g(0)
+    if m == 1:
+        return 2.0 * c(1) * Z
+    if m == 2:
+        return 2.0 * c(1) * I + 4.0 * c(2) * np.einsum("...a,...b->...ab", Z, Z)
+    if m == 3:
+        return 4.0 * c(2) * _sym3(Z, I) + 8.0 * c(3) * np.einsum("...a,...b,...c->...abc", Z, Z, Z)
+    if m == 4:
+        return (4.0 * c(2) * _sym4(I) + 8.0 * c(3) * _sym6(Z, I)
+                + 16.0 * c(4) * np.einsum("...a,...b,...c,...e->...abce", Z, Z, Z, Z))
+    raise ValueError(f"Derivatives of order {m} > 4 are not implemented.")
 
 
-class _LazyDerivs:
-    """Caches f^(k)(s) (or q^(k)(s)) for one array of squared distances."""
-
-    def __init__(self, fun, s):
-        self.fun, self.s, self.cache = fun, s, {}
-
-    def __call__(self, k):
-        if k not in self.cache:
-            self.cache[k] = self.fun(self.s, k)
-        return self.cache[k]
+def _times_identity(T, d, m):
+    """delta_il T: a tensor T with m trailing axes -> [..., i, l, (m axes)]."""
+    T = np.expand_dims(T, (T.ndim - m, T.ndim - m + 1))
+    return T * np.eye(d).reshape((d, d) + (1,) * m)
 
 
-def _laplacians(f, s, d):
-    """Radial profiles Delta varphi, its s-derivative coefficient and Delta^2 varphi."""
-    lap = 2.0 * d * f(1) + 4.0 * s * f(2)
-    # grad Delta varphi = c_glap z,   c_glap = 2 (Delta varphi)'(s)
-    c_glap = 4.0 * (d + 2) * f(2) + 8.0 * s * f(3)
-    # Hess Delta varphi = c_glap I + c_hlap z z^T
-    c_hlap = 8.0 * (d + 4) * f(3) + 16.0 * s * f(4)
-    lap2 = 4.0 * d * (d + 2) * f(2) + 16.0 * (d + 2) * s * f(3) + 16.0 * s ** 2 * f(4)
-    return lap, c_glap, c_hlap, lap2
+def _phi_diff(Z, g, lap_g, m):
+    """D^m Phi_diff[G]_il = -delta_il D^m Delta G + d_i d_l D^m G, layout [..., i, l, (m axes)].
+
+    g and lap_g are the s-derivatives of G and of Delta G.
+    """
+    return -_times_identity(_radial_derivative(Z, lap_g, m), Z.shape[-1], m) + _radial_derivative(Z, g, m + 2)
 
 
+# =============================================================================
+# 3. Velocity kernels W
+# =============================================================================
 class VelocityKernel(ABC):
-    """Translation-invariant matrix-valued spatial velocity kernel W(x - x').
+    """Translation-invariant matrix-valued velocity kernel W(z), z = x - x'.
 
-    The method ``tensors`` returns, for difference vectors Z = x - x' of shape
-    (..., d), the requested derivative tensors (all derivatives in z):
-        'W'     (..., d, d)          W_il(z)
-        'dW'    (..., d, d, d)       [i, l, m]    d_m W_il
-        'd2W'   (..., d, d, d, d)    [i, l, k, m] d_k d_m W_il
-        'lapW'  (..., d, d)          Delta W_il
-        'dlapW' (..., d, d, d)       [i, l, m]    d_m Delta W_il
-        'lap2W' (..., d, d)          Delta^2 W_il
+    The Gram blocks need the tensors D^m Delta^j W (derivatives in z), indexed [..., i, l, a, b]:
+        name      tensor           (j, m)
+        'W'       W_il             (0, 0)
+        'dW'      d_a W_il         (0, 1)
+        'd2W'     d_a d_b W_il     (0, 2)
+        'lapW'    Delta W_il       (1, 0)
+        'dlapW'   d_a Delta W_il   (1, 1)
+        'lap2W'   Delta^2 W_il     (2, 0)
+    Subclasses implement ``_tensor`` for a pair (j, m), given thetas[j] = s-derivatives of
+    Delta^j varphi.
     """
 
     divergence_free = False
     name = "abstract"
-    # Order of the derivatives of the generator varphi contained in each tensor.
-    ORDER = {"W": 0, "dW": 1, "d2W": 2, "lapW": 2, "dlapW": 3, "lap2W": 4}
+    TENSORS = {"W": (0, 0), "dW": (0, 1), "d2W": (0, 2), "lapW": (1, 0), "dlapW": (1, 1), "lap2W": (2, 0)}
+    # Number of derivatives of the generator varphi contained in each tensor.
+    ORDER = {key: 2 * j + m for key, (j, m) in TENSORS.items()}
 
     def __init__(self, profile: RadialProfile):
         self.profile = profile
         self.dim = profile.dim
 
-    @abstractmethod
     def tensors(self, Z, need):
-        pass
+        """Dict name -> tensor for the names in ``need``, Z of shape (..., d)."""
+        d = Z.shape[-1]
+        s = np.sum(Z * Z, axis=-1)
+        self._check_smoothness(s, need)
+        thetas = [_LazyDerivs(self.profile.f, s)]
+        for _ in range(3):                             # Delta varphi, Delta^2 varphi, Delta^3 varphi
+            thetas.append(_laplacian(thetas[-1], s, d))
+        return {name: self._tensor(Z, s, thetas, *self.TENSORS[name]) for name in need}
+
+    @abstractmethod
+    def _tensor(self, Z, s, thetas, j, m):
+        """D^m Delta^j W at Z."""
 
     def _check_smoothness(self, s, need):
         """Refuse tensors at z = 0 that need more derivatives than varphi has there."""
@@ -355,49 +370,23 @@ class VelocityKernel(ABC):
 
 
 class DiagonalVelocityKernel(VelocityKernel):
-    """Componentwise kernel W(z) = varphi_u(z) I_d (eq. stokes_diagonal_kernel), d >= 1."""
+    """Componentwise kernel W = varphi_u I_d (eq. stokes_diagonal_kernel), d >= 1."""
 
-    divergence_free = False
     name = "diagonal"
 
-    def tensors(self, Z, need):
-        d = Z.shape[-1]
-        I = np.eye(d)
-        s = np.sum(Z * Z, axis=-1)
-        self._check_smoothness(s, need)
-        f = _LazyDerivs(self.profile.f, s)
-        out = {}
-        if "W" in need:
-            out["W"] = f(0)[..., None, None] * I
-        if "dW" in need:
-            grad = _radial_derivatives(Z, f, ("grad",))["grad"]
-            out["dW"] = np.einsum("il,...m->...ilm", I, grad)
-        if "d2W" in need:
-            hess = _radial_derivatives(Z, f, ("hess",))["hess"]
-            out["d2W"] = np.einsum("il,...km->...ilkm", I, hess)
-        if {"lapW", "dlapW", "lap2W"} & set(need):
-            lap, c_glap, _, lap2 = _laplacians(f, s, d)
-            if "lapW" in need:
-                out["lapW"] = lap[..., None, None] * I
-            if "dlapW" in need:
-                out["dlapW"] = np.einsum("il,...m->...ilm", I, c_glap[..., None] * Z)
-            if "lap2W" in need:
-                out["lap2W"] = lap2[..., None, None] * I
-        return out
+    def _tensor(self, Z, s, thetas, j, m):
+        # D^m Delta^j (varphi I_d) = delta_il D^m Delta^j varphi
+        return _times_identity(_radial_derivative(Z, thetas[j], m), Z.shape[-1], m)
 
 
 class DivergenceFreeVelocityKernel(VelocityKernel):
-    """Fourier-projected divergence-free kernel W = Phi_div (eq. Phi_div), d >= 2.
+    """Projected divergence-free kernel W = Phi_div[varphi_u] (eq. Phi_div), d >= 2.
 
-    Implemented through the radial representation of Proposition
-    "Projected kernel for radial functions",
-        Phi_div(z) = (phi(r) - h(r)) I_d + (d h(r) - phi(r)) z z^T / r^2,
-    with the radial average h of the generator phi. This kernel reproduces the
-    divergence-free subspace of H_{varphi I_d} with the inherited norm (Fourier
-    weight hat(varphi) P(omega)); it is *not* the differential kernel
-    (-Delta I + grad grad^T) varphi, whose Fourier weight is
-    ||omega||^2 hat(varphi) P(omega). Only its Laplacians coincide with
-    differential constructions: Delta Phi_div = -Phi_diff[varphi].
+    Values and z-derivatives use Proposition div_free_radial in potential form,
+        Phi_div = varphi I_d - Hess Q,      grad Q(z) = H(z) = h(r) z,
+    i.e. Q'(s) = q(s)/2, which equals eq. (div_free_radial_formula). Laplacians use
+    Delta Phi_div = -Phi_diff[varphi] (eq. div_free_projected_laplacian), so they need
+    only derivatives of varphi, as in eq. (stokes_divfree_entries).
     """
 
     divergence_free = True
@@ -408,97 +397,62 @@ class DivergenceFreeVelocityKernel(VelocityKernel):
             raise ValueError("The divergence-free kernel requires spatial dimension d >= 2.")
         super().__init__(profile)
 
-    def tensors(self, Z, need):
-        d = Z.shape[-1]
-        I = np.eye(d)
-        s = np.sum(Z * Z, axis=-1)
-        self._check_smoothness(s, need)
-        f = _LazyDerivs(self.profile.f, s)
-        q = _LazyDerivs(self.profile.h, s)
-        # s-derivatives of the potential Q with grad Q = h(r) z (Q' = q/2).
-        Q = lambda k: 0.5 * q(k - 1)
-        out = {}
-        if "W" in need:
-            hessQ = _radial_derivatives(Z, Q, ("hess",))["hess"]
-            out["W"] = f(0)[..., None, None] * I - hessQ
-        if "dW" in need:
-            g_phi = _radial_derivatives(Z, f, ("grad",))["grad"]
-            d3Q = _radial_derivatives(Z, Q, ("d3",))["d3"]
-            out["dW"] = np.einsum("il,...m->...ilm", I, g_phi) - d3Q
-        if "d2W" in need:
-            h_phi = _radial_derivatives(Z, f, ("hess",))["hess"]
-            d4Q = _radial_derivatives(Z, Q, ("d4",))["d4"]
-            out["d2W"] = np.einsum("il,...km->...ilkm", I, h_phi) - d4Q
-        if {"lapW", "dlapW", "lap2W"} & set(need):
-            lap, c_glap, c_hlap, lap2 = _laplacians(f, s, d)
-            zz = np.einsum("...a,...b->...ab", Z, Z)
-            if "lapW" in need:
-                # Delta Phi_div = Delta varphi I - Hess varphi = -Phi_diff[varphi]
-                h_phi = _radial_derivatives(Z, f, ("hess",))["hess"]
-                out["lapW"] = lap[..., None, None] * I - h_phi
-            if "dlapW" in need:
-                d3_phi = _radial_derivatives(Z, f, ("d3",))["d3"]
-                out["dlapW"] = np.einsum("il,...m->...ilm", I, c_glap[..., None] * Z) - d3_phi
-            if "lap2W" in need:
-                # Delta^2 Phi_div = Delta^2 varphi I - Hess Delta varphi = -Phi_diff[Delta varphi]
-                hess_lap = c_glap[..., None, None] * I + c_hlap[..., None, None] * zz
-                out["lap2W"] = lap2[..., None, None] * I - hess_lap
-        return out
+    def _tensor(self, Z, s, thetas, j, m):
+        if j == 0:          # D^m Phi_div = delta_il D^m varphi - D^(m+2) Q
+            Q = _LazyDerivs(lambda s_, k: 0.5 * self.profile.h(s_, k - 1), s)
+            return (_times_identity(_radial_derivative(Z, thetas[0], m), Z.shape[-1], m)
+                    - _radial_derivative(Z, Q, m + 2))
+        # Delta^j Phi_div = -Phi_diff[Delta^(j-1) varphi]
+        return -_phi_diff(Z, thetas[j - 1], thetas[j], m)
 
 
 VELOCITY_KERNELS = {"diagonal": DiagonalVelocityKernel, "divfree": DivergenceFreeVelocityKernel}
 
 
 def make_velocity_kernel(kind, profile):
-    """Select the velocity kernel: 'diagonal' (varphi I_d) or 'divfree' (Phi_div)."""
+    """Velocity kernel by name: 'diagonal' (varphi I_d) or 'divfree' (Phi_div)."""
     if kind not in VELOCITY_KERNELS:
         raise ValueError(f"Unknown velocity kernel '{kind}'. Available: {', '.join(VELOCITY_KERNELS)}")
     return VELOCITY_KERNELS[kind](profile)
 
 
+# =============================================================================
+# 4. Pressure kernel
+# =============================================================================
 class RadialScalarKernel:
-    """Scalar kernel varphi_p(x - x') for the pressure (value, gradient, Hessian in z)."""
+    """Scalar pressure kernel varphi_p(z), z = x - x'."""
 
     def __init__(self, profile: RadialProfile):
         self.profile = profile
         self.dim = profile.dim
 
-    def tensors(self, Z, need):
-        s = np.sum(Z * Z, axis=-1)
-        f = _LazyDerivs(self.profile.f, s)
-        out = {}
-        if "phi" in need:
-            out["phi"] = f(0)
-        out.update(_radial_derivatives(Z, f, [o for o in ("grad", "hess") if o in need]))
-        return out
+    def derivative(self, Z, m):
+        """D^m varphi_p at Z (value, gradient, Hessian for m = 0, 1, 2)."""
+        return _radial_derivative(Z, _LazyDerivs(self.profile.f, np.sum(Z * Z, axis=-1)), m)
 
     def __str__(self):
         return f"scalar[{self.profile}]"
 
 
+# =============================================================================
+# 5. Joint velocity--pressure kernel and its Gram blocks
+# =============================================================================
 class VelocityPressureKernel:
-    """Joint kernel K = psi(t - t') diag(W(x - x'), varphi_p(x - x')) and its functionals.
+    """Joint kernel K = psi(t - t') diag(W(x - x'), varphi_p(x - x')) and its Gram blocks.
 
-    Stationary (time_kernel=None): K(x, x') = diag(W, varphi_p) (eq. stokes_joint_kernel).
-    Time dependent: the space--time product kernel (eq. ns_product_kernel). The
-    temporal factor psi(theta) = f_t(theta^2) is a radial generator of dimension 1
-    (GaussianProfile or MaternProfile with dim = 1).
-    pressure=None removes the pressure unknown (used for Burgers).
+    time_kernel=None: stationary kernel diag(W, varphi_p) (eq. stokes_joint_kernel).
+    Otherwise the space--time product kernel (eq. ns_product_kernel), with the
+    temporal factor psi a radial generator of dimension 1. pressure=None removes the
+    pressure unknown (Burgers).
 
-    Functional types (each acts on the joint unknown v = (u, p)):
-        'L'  momentum, d per point:  (d_t) u_i - nu Delta u_i + d_i p
-             (d_t only for time-dependent kernels, d_i p only with pressure)
-        'V'  velocity value u_i, d per point (thesis types B, B_0 and U)
-        'D'  divergence sum_k d_k u_k, 1 per point
-        'G'  velocity gradient d_k u_i, d^2 per point in lexicographic order (i, k)
-        'P'  pressure value p, 1 per point (evaluation only)
-    Points are ordered first by point and then by component, as in the thesis.
+    Functional types, acting on v = (u, p):
+        'L'  momentum (d_t) u_i - nu Delta u_i + d_i p     d per point
+        'V'  velocity value u_i (thesis B, B_0, U)          d per point
+        'D'  divergence sum_k d_k u_k                       1 per point
+        'G'  velocity gradient d_k u_i, order (i, k)        d^2 per point
+        'P'  pressure value p (evaluation only)             1 per point
+    Rows and columns are ordered by point first, then by component.
     """
-
-    # Velocity tensors needed by each spatial pair (row, column), D -> G.
-    _NEEDS = {("V", "V"): ("W",), ("V", "G"): ("dW",), ("G", "V"): ("dW",), ("G", "G"): ("d2W",),
-              ("L", "V"): ("lapW",), ("V", "L"): ("lapW",), ("L", "G"): ("dlapW",),
-              ("G", "L"): ("dlapW",), ("L", "L"): ("lap2W",)}
 
     def __init__(self, velocity: VelocityKernel, pressure: RadialScalarKernel = None,
                  time_kernel: RadialProfile = None, nu=1.0):
@@ -528,6 +482,15 @@ class VelocityPressureKernel:
         d = self.dim
         return {"L": d, "V": d, "D": 1, "G": d * d, "P": 1}[ftype]
 
+    # Spatial action of each functional ('D' is the trace of 'G', see spatial_block).
+    def velocity_action(self, ftype):
+        """(c, j, m) such that the functional maps u to c D^m Delta^j u_i, or None."""
+        return {"V": (1.0, 0, 0), "G": (1.0, 0, 1), "L": (-self.nu, 1, 0)}.get(ftype)
+
+    def pressure_action(self, ftype):
+        """m such that the functional maps p to D^m p, or None."""
+        return {"P": 0, "L": 1}.get(ftype)
+
     def split(self, X):
         """Split points into (t, x); t is None for stationary kernels."""
         X = np.atleast_2d(np.asarray(X, dtype=float))
@@ -539,81 +502,70 @@ class VelocityPressureKernel:
             raise ValueError(f"Expected points x with {self.dim} columns, got {X.shape[1]}.")
         return None, X
 
-    # ------------------------------------------------------------------ time
     def temporal_factors(self, t_row, t_col):
-        """psi(theta), psi'(theta), psi''(theta) for theta = t - t' (exact at theta = 0).
-
-        With psi(theta) = f_t(s), s = theta^2: psi' = 2 f_t'(s) theta, psi'' = 2 f_t'(s) + 4 s f_t''(s).
-        """
+        """psi, psi', psi'' at theta = t - t'; with psi(theta) = f_t(theta^2):
+        psi' = 2 f_t' theta,  psi'' = 2 f_t' + 4 theta^2 f_t''  (exact at theta = 0)."""
         theta = t_row[:, None] - t_col[None, :]
         s = theta ** 2
         f = self.time_kernel.f
         f1 = f(s, 1)
         return f(s, 0), 2.0 * f1 * theta, 2.0 * f1 + 4.0 * s * f(s, 2)
 
-    # --------------------------------------------------------------- spatial
     def spatial_block(self, A, C, Z):
-        """Spatial Stokes block function K^S_AC(x, x') for z = x - x'.
+        """Spatial block K^S_AC(z), z = x - x', of shape (N1, N2, q_A, q_C).
 
-        Returns an array (N1, N2, q_A, q_C). Here 'L' is the *spatial* momentum
-        functional -nu Delta u_i + d_i p; the temporal factor and d_t are added in
-        ``block``. Formulas: eqs. (stokes_block_entries), (ns_momentum_blocks)
-        -- (ns_derivative_blocks) with psi = 1.
+        'L' is the spatial momentum -nu Delta u_i + d_i p (psi and d_t are added in
+        ``block``). A block is a velocity part from W plus a pressure part from varphi_p.
+        Row functionals act on x (d/dx = d/dz), column functionals on x'
+        (d/dx' = -d/dz, Delta_x' = Delta_z): each column derivative gives a factor -1.
+        Thesis: eqs. (stokes_block_entries), (ns_momentum_blocks) -- (ns_derivative_blocks).
         """
         d = self.dim
         n1, n2 = Z.shape[:2]
-        if A == "D":
-            X = self.spatial_block("G", C, Z).reshape(n1, n2, d, d, -1)
-            return np.einsum("...iic->...c", X)[:, :, None, :]
-        if C == "D":
-            X = self.spatial_block(A, "G", Z).reshape(n1, n2, -1, d, d)
-            return np.einsum("...aii->...a", X)[:, :, :, None]
-        if A == "P" or C == "P":
-            if not self.has_pressure:
-                raise ValueError("This kernel has no pressure component.")
-            qa, qc = self.n_components(A), self.n_components(C)
-            if A == "P" and C == "P":
-                return self.pressure.tensors(Z, ("phi",))["phi"][:, :, None, None]
-            if A == "P" and C == "L":       # d/dx'_l varphi_p = -d_l varphi_p(z)
-                return -self.pressure.tensors(Z, ("grad",))["grad"][:, :, None, :]
-            if A == "L" and C == "P":       # d/dx_i varphi_p = d_i varphi_p(z)
-                return self.pressure.tensors(Z, ("grad",))["grad"][:, :, :, None]
-            return np.zeros((n1, n2, qa, qc))
+        if A == "D":            # divergence row = sum of the gradient rows (k, k)
+            G = self.spatial_block("G", C, Z).reshape(n1, n2, d, d, -1)
+            return np.einsum("...kkc->...c", G)[:, :, None, :]
+        if C == "D":            # divergence column = sum of the gradient columns (m, m)
+            G = self.spatial_block(A, "G", Z).reshape(n1, n2, -1, d, d)
+            return np.einsum("...amm->...a", G)[:, :, :, None]
+        for F in (A, C):
+            if self.velocity_action(F) is None and not self.has_pressure:
+                raise ValueError(f"Functional '{F}' acts on the pressure, but this kernel has none.")
 
-        nu = self.nu
-        T = self.velocity.tensors(Z, self._NEEDS[(A, C)])
-        if (A, C) == ("V", "V"):
-            out = T["W"]
-        elif (A, C) == ("V", "G"):          # d/dx'_m W_il = -d_m W_il
-            out = -T["dW"].reshape(n1, n2, d, d * d)
-        elif (A, C) == ("G", "V"):          # d/dx_k W_il = d_k W_il, rows (i, k)
-            out = T["dW"].transpose(0, 1, 2, 4, 3).reshape(n1, n2, d * d, d)
-        elif (A, C) == ("G", "G"):          # d/dx_k d/dx'_m W_il = -d_k d_m W_il
-            out = -T["d2W"].transpose(0, 1, 2, 4, 3, 5).reshape(n1, n2, d * d, d * d)
-        elif (A, C) in (("L", "V"), ("V", "L")):
-            out = -nu * T["lapW"]
-        elif (A, C) == ("L", "G"):          # (-nu Delta_x)(-d_m) W_il
-            out = nu * T["dlapW"].reshape(n1, n2, d, d * d)
-        elif (A, C) == ("G", "L"):          # d_k (-nu Delta_x') W_il, rows (i, k)
-            out = -nu * T["dlapW"].transpose(0, 1, 2, 4, 3).reshape(n1, n2, d * d, d)
-        elif (A, C) == ("L", "L"):
-            out = nu ** 2 * T["lap2W"]
-            if self.has_pressure:           # d/dx_i d/dx'_l varphi_p = -Hess varphi_p
-                out = out - self.pressure.tensors(Z, ("hess",))["hess"]
-        else:
-            raise ValueError(f"Unknown functional pair ({A}, {C}).")
+        out = np.zeros((n1, n2, self.n_components(A), self.n_components(C)))
+        vA, vC = self.velocity_action(A), self.velocity_action(C)
+        if vA is not None and vC is not None:
+            out = out + self._velocity_part(vA, vC, Z)
+        pA, pC = self.pressure_action(A), self.pressure_action(C)
+        if self.has_pressure and pA is not None and pC is not None:
+            out = out + self._pressure_part(pA, pC, Z)
         return out
 
-    # ------------------------------------------------------------ full block
-    def block(self, A, X_row, C, X_col, row_mask=None, col_mask=None):
-        """Generalized Gram block [lambda^x mu^{x'} K] for functional types A (rows), C (columns).
+    _TENSOR_NAMES = {jm: name for name, jm in VelocityKernel.TENSORS.items()}
 
-        Time-dependent kernels use eq. (ns_radial_product_blocks) in general form:
+    def _velocity_part(self, row, col, Z):
+        """c_A c_C (-1)^m_C D^(m_A + m_C) Delta^(j_A + j_C) W, rows (i, a), columns (l, b)."""
+        (cA, jA, mA), (cC, jC, mC) = row, col
+        n1, n2 = Z.shape[:2]
+        name = self._TENSOR_NAMES[(jA + jC, mA + mC)]
+        T = self.velocity.tensors(Z, (name,))[name]        # [n1, n2, i, l, (a), (b)]
+        T = np.moveaxis(T, 3, 3 + mA)                     # [n1, n2, i, (a), l, (b)]
+        return cA * cC * (-1) ** mC * T.reshape(n1, n2, self.dim ** (1 + mA), self.dim ** (1 + mC))
+
+    def _pressure_part(self, mA, mC, Z):
+        """(-1)^m_C D^(m_A + m_C) varphi_p, rows (a), columns (b)."""
+        n1, n2 = Z.shape[:2]
+        T = self.pressure.derivative(Z, mA + mC)
+        return (-1) ** mC * T.reshape(n1, n2, self.dim ** mA, self.dim ** mC)
+
+    def block(self, A, X_row, C, X_col, row_mask=None, col_mask=None):
+        """Gram block [lambda^x mu^x' K] for functional types A (rows) and C (columns).
+
+        Time-dependent kernels, eq. (ns_radial_product_blocks) in general form:
             K_AC = psi K^S_AC + [A=L] psi' K^S_VC - [C=L] psi' K^S_AV - [A=L][C=L] psi'' K^S_VV,
-        i.e. the time derivative of a momentum row (column) replaces that
-        momentum functional by the velocity value of the same component.
-        row_mask / col_mask (boolean, shape (N, q)) select retained components,
-        e.g. the gradient entries J_j.
+        i.e. d_t in a momentum row (column) replaces that functional by the velocity value.
+        row_mask / col_mask (boolean, shape (N, q)) keep only some components, e.g. the
+        gradient entries J_j.
         """
         t1, x1 = self.split(X_row)
         t2, x2 = self.split(X_col)

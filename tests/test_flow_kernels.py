@@ -4,7 +4,8 @@ thesis (Gaussian and Matern of minimal order (d+5)/2):
 * independent symbolic differentiation (sympy) of every functional pair at
   distinct points, stationary and space--time, both velocity kernels;
 * the thesis' explicit radial block formulas (r > 0) and coincident-point limits;
-* the Matern profiles, radial averages and origin values of Example "Explicit Matern profiles";
+* the Matern profiles, radial averages and origin values of Lemma div_free_matern and
+  Example div_free_matern (Table div_free_radial_h);
 * block-transpose symmetry, the Fourier definition of Phi_div and its native-space weight.
 """
 
@@ -120,7 +121,13 @@ def radial_average_2d(gen, eps, r):
     u = eps * r
     if gen == "gauss":
         return (1 - np.exp(-u * u)) / (2 * u * u)
-    return (1 - np.exp(-u) * (1 + u + 2 * u ** 2 / 5 + u ** 3 / 15)) / u ** 2
+    return (3 * lower_gamma(2, u) + 3 * lower_gamma(3, u) + lower_gamma(4, u)) / (15 * u ** 2)
+
+
+def lower_gamma(a, x):
+    """Lower incomplete gamma function gamma(a, x) (not regularized)."""
+    from scipy.special import gammainc, gamma
+    return gamma(a) * gammainc(a, x)
 
 
 def thesis_quantities(eu, ep, d, r, gen="gauss"):
@@ -300,17 +307,19 @@ def test_coincident_point_limits(d, gen):
 
 
 # ---------------------------------------------------------------------------
-# Matern profiles of minimal order (Example "Explicit Matern profiles")
+# Matern profiles of minimal order (Lemma div_free_matern, Example div_free_matern)
 # ---------------------------------------------------------------------------
 def test_matern_profiles_match_thesis():
     from scipy.integrate import quad
     r = np.array([0.2, 0.7, 1.5, 4.0])
     e = np.exp(-r)
-    thesis_phi = {1: np.sqrt(np.pi / 2) * e / 8 * (r * r + 3 * r + 3),     # eq. for phi_{(d+5)/2}, tau = 3
+    g = lower_gamma
+    thesis_phi = {1: np.sqrt(np.pi / 2) * e / 8 * (r * r + 3 * r + 3),     # Example div_free_matern, tau = 3
                   2: e / 15 * (r * r + 3 * r + 3),                         # phi_{7/2}
                   3: np.sqrt(np.pi / 2) * e / 48 * (r * r + 3 * r + 3)}    # phi_4
-    thesis_h = {2: (1 - e * (1 + r + 2 * r ** 2 / 5 + r ** 3 / 15)) / r ** 2,
-                3: np.sqrt(np.pi / 2) * (1 - e * (1 + r + r ** 2 / 2 + 7 * r ** 3 / 48 + r ** 4 / 48)) / r ** 3}
+    # Table div_free_radial_h (eq. div_free_matern_gamma with P_2 = r^2 + 3r + 3)
+    thesis_h = {2: (3 * g(2, r) + 3 * g(3, r) + g(4, r)) / (15 * r ** 2),
+                3: np.sqrt(np.pi / 2) * (3 * g(3, r) + 3 * g(4, r) + g(5, r)) / (48 * r ** 3)}
     for d in (1, 2, 3):
         prof = K.MaternProfile(d, 1.0)
         assert prof.tau == (d + 5) / 2

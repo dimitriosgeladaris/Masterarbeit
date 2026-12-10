@@ -65,9 +65,10 @@ def test_differential_matern_profile_is_the_bessel_matern_function(d):
 
 def test_differential_matern_profile_is_C6_not_C8():
     """D^k phi = 2^k f^(k) is a polynomial times exp(-r) for k <= 3 and singular for k = 4."""
-    assert all(j >= 0 for k in range(4) for j, _ in DK._matern_laurent_half_integer(3, k))
-    assert min(j for j, _ in DK._matern_laurent_half_integer(3, 4)) < 0
-    assert DK._matern_laurent_half_integer(2, 0) == K._matern_laurent(0)
+    assert all(j >= 0 for k in range(4) for j, _ in K._matern_derivative_coefficients(k, 3))
+    assert min(j for j, _ in K._matern_derivative_coefficients(4, 3)) < 0
+    assert K._matern_derivative_coefficients(0, 3) == [(0, 15.0), (1, 15.0), (2, 6.0), (3, 1.0)]     # P_3
+    assert K._matern_derivative_coefficients(0) == [(0, 3.0), (1, 3.0), (2, 1.0)]                    # P_2
 
 
 # ---------------------------------------------------------------------------

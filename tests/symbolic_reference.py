@@ -10,7 +10,7 @@ functions" with h from Table "div_free_radial_h"):
 Generators (for phi_u, phi_p and the temporal factor psi, as in the thesis):
     'gauss'  : phi(r) = exp(-(ep r)^2),
     'matern' : phi(r) = c_tau sqrt(pi/2) exp(-ep r) ((ep r)^2 + 3 ep r + 3), tau = (d+5)/2
-               (Example "Explicit Matern profiles"; d = 1 for psi).
+               (Lemma div_free_matern, Example div_free_matern; d = 1 for psi).
 """
 
 import functools
@@ -59,11 +59,11 @@ def radial_average(name, ep, s, r, d):
         return (1 - sp.exp(-_rational(ep) ** 2 * s)) / (2 * _rational(ep) ** 2 * s)
     if name == "gauss" and d == 3:
         return sp.sqrt(sp.pi) * sp.erf(u) / (4 * u ** 3) - sp.exp(-u ** 2) / (2 * u ** 2)
+    g = sp.lowergamma                                # Table div_free_radial_h, eq. (div_free_matern_gamma)
     if name == "matern" and d == 2:
-        return (1 - sp.exp(-u) * (1 + u + 2 * u ** 2 / 5 + u ** 3 / 15)) / u ** 2
+        return (3 * g(2, u) + 3 * g(3, u) + g(4, u)) / (15 * u ** 2)
     if name == "matern" and d == 3:
-        return sp.sqrt(sp.pi / 2) * (1 - sp.exp(-u) * (1 + u + u ** 2 / 2 + 7 * u ** 3 / 48
-                                                        + u ** 4 / 48)) / u ** 3
+        return sp.sqrt(sp.pi / 2) * (3 * g(3, u) + 3 * g(4, u) + g(5, u)) / (48 * u ** 3)
     raise ValueError("closed form h only for d = 2, 3")
 
 

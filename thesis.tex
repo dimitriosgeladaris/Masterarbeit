@@ -1338,7 +1338,7 @@ Proposition~\ref{prop:div_free_radial} expresses $\Phi_{\mathrm{div}}$
 through $\phi$ and $h$. Its proof rests on the radial potential
 $H(z)=h(r)\,z$, whose properties we collect first in
 Lemma~\ref{lem:div_free_radial_potential}. Afterwards we evaluate $h$
-for Gaussians, Sobolev kernels and inverse multiquadrics. The results
+for Gaussians and Sobolev kernels. The results
 are collected in Table~\ref{tab:div_free_radial_h}. We will identify the explicit radial expression with
 $\Phi_{\mathrm{div}}$ by showing that both have the same Laplacian
 and vanish at infinity. The decay property is needed to exclude
@@ -1584,7 +1584,7 @@ $\varepsilon>0$, the projected kernel is
 $\Phi_{\mathrm{div}}(\varepsilon\,\cdot)$. Accordingly, $h$ is replaced by $h(\varepsilon\,\cdot)$.
 \end{remark}
 
-We now evaluate $h$ for three families of kernels which are all included in \cite{fasshauer2007meshfree}. Throughout, we use the gamma function and the lower
+We now evaluate $h$ for two families of kernels which are all included in \cite{fasshauer2007meshfree}. Throughout, we use the gamma function and the lower
 incomplete gamma function,
 \[
 \Gamma(a):=\int_0^\infty u^{a-1}e^{-u}\,\mathrm du,
@@ -1656,6 +1656,391 @@ $\varepsilon>0$ is introduced by replacing $r$ with $\varepsilon r$
 in both $\phi$ and $h$, as in Remark~\ref{rem:div_free_radial_scaling}.
 \end{example}
 
+% To construct Sobolev kernels, we use the Mat\'ern functions, also called Sobolev splines
+% \cite[Section~4.4]{fasshauer2007meshfree}. For $\tau>0$, define
+% \begin{equation}
+% \phi_\tau(r):=c_\tau r^{\tau-d/2}K_{\tau-d/2}(r),
+% \qquad
+% c_\tau:=\frac{2^{1-\tau}}{\Gamma(\tau)},
+% \qquad r>0,
+% \label{eq:div_free_matern_function}
+% \end{equation}
+% where $K_\nu$ is the modified Bessel function of the second kind.
+% For $\tau>d/2$, the radial function
+% $\varphi_\tau(z):=\phi_\tau(\|z\|_2)$ extends continuously to the
+% origin and, with our Fourier normalization, satisfies
+% \[
+% \widehat{\varphi_\tau}(\omega)
+% =(1+\|\omega\|_2^2)^{-\tau}.
+% \]
+% Hence the scalar kernel generates $H^\tau(\R^d)$ with an
+% equivalent norm (see \cite{fasshauer2007meshfree,Wendland_2004}).
+% For $\tau>d/2+2$, Corollary~\ref{cor:div_free_sobolev} therefore
+% identifies the native space of the projected kernel with
+% $H^\tau(\R^d;\mathrm{div})$.
+
+% To evaluate this kernel using \eqref{eq:div_free_radial_formula},
+% we need the radial average
+% \[
+% h_\tau(r):=\frac{1}{r^d}\int_0^r s^{d-1}\phi_\tau(s)\,\mathrm ds,
+% \qquad r>0.
+% \]
+% The recursion in Lemma~\ref{lem:div_free_matern} below relates
+% $h_\tau$ to $h_{\tau-1}$, so it also involves orders
+% $\tau\le d/2$. For these orders, $\phi_\tau$ is unbounded at the
+% origin and does not define a kernel. Nevertheless the integral in $h(r)$ is still
+% finite. With the behaviour of $K_\nu$ as $s \to 0$
+% (see properties \cite[(10.27.3), (10.30.2), (10.30.3)]{DLMF}), one can show
+% \begin{equation}
+% \phi_\tau(s)=
+% \begin{cases}
+% \mathcal O(1), & \tau>d/2,\\
+% \mathcal O(|\ln s|), & \tau=d/2,\\
+% \mathcal O(s^{2\tau-d}), & \tau<d/2,
+% \end{cases}
+% \qquad s\to0.
+% \label{eq:div_free_matern_origin}
+% \end{equation}
+% Consequently,
+% \[
+% s^{d-1}\phi_\tau(s)=
+% \begin{cases}
+% \mathcal O(s^{d-1}), & \tau>d/2,\\
+% \mathcal O(s^{d-1}|\ln s|), & \tau=d/2,\\
+% \mathcal O(s^{2\tau-1}), & 0<\tau<d/2,
+% \end{cases}
+% \qquad s\to0.
+% \]
+% Each expression is integrable at zero. Hence $h_\tau(r)$ is
+% well defined for every $\tau>0$ and $r>0$. Moreover,
+% $s^d\phi_\tau(s)\to0$ as $s\to0$.
+
+% \begin{lemma}[Radial averages of Mat\'ern functions]
+% \label{lem:div_free_matern}
+% For $\tau>0$ and $r>0$, in dimension $d=2$,
+% \begin{equation}
+% h_\tau(r)=\frac{1-c_\tau r^\tau K_\tau(r)}{r^2}.
+% \label{eq:div_free_matern_h_2d}
+% \end{equation}
+% In every dimension $d\in\N$,
+% \begin{equation}
+% h_{\tau+1}(r)=h_\tau(r)-\frac{\phi_\tau(r)}{2\tau}.
+% \label{eq:div_free_matern_recursion}
+% \end{equation}
+% \end{lemma}
+
+% \begin{proof}
+% Let $d=2$. By \cite[(10.29.4)]{DLMF} with $k=1$,
+% \[
+% \frac{\mathrm d}{\mathrm ds}\bigl(s^{\tau}K_{\tau}(s)\bigr)
+% =-s^{\tau}K_{\tau-1}(s)=-\frac{s\,\phi_\tau(s)}{c_\tau}.
+% \]
+% Since $\tau>0$, \cite[(10.30.2)]{DLMF} states for $s \to 0$,
+% that $K_\tau(s)\sim\tfrac12\Gamma(\tau)\bigl(\tfrac12 s\bigr)^{-\tau}$.
+% This gives
+% \[
+% \lim_{s\to0}s^{\tau}K_{\tau}(s)
+% =\tfrac12\Gamma(\tau)\,2^{\tau}
+% =2^{\tau-1}\Gamma(\tau)
+% =\frac{1}{c_\tau}.
+% \]
+% Integrating the derivative identity over $(0,r)$ therefore yields \eqref{eq:div_free_matern_h_2d}
+% \[
+% r^2h_\tau(r)=\int_0^r s\,\phi_\tau(s)\,\mathrm ds
+% =-c_\tau\bigl[s^{\tau}K_{\tau}(s)\bigr]_{s=0}^{s=r}
+% =1-c_\tau r^{\tau}K_{\tau}(r).
+% \]
+
+% Now let $d\in\N$ be arbitrary and set $\nu:=\tau-d/2$. Then
+% \[
+% \phi_\tau(s)=c_\tau s^{\nu}K_{\nu}(s),
+% \qquad
+% \phi_{\tau+1}(s)=c_{\tau+1}s^{\nu+1}K_{\nu+1}(s),
+% \]
+% and, since $d+\nu=2\tau-\nu$,
+% \[
+% s^d\phi_\tau(s)=c_\tau s^{2\tau}\cdot s^{-\nu}K_{\nu}(s).
+% \]
+% By \cite[(10.29.4)]{DLMF} applied to $K_\nu$,
+% $\frac{\mathrm d}{\mathrm ds}\bigl(s^{-\nu}K_{\nu}(s)\bigr)
+% =-s^{-\nu}K_{\nu+1}(s)$. The product rule therefore gives
+% \begin{align*}
+% \frac{\mathrm d}{\mathrm ds}\bigl(s^d\phi_\tau(s)\bigr)
+% &=2\tau c_\tau s^{2\tau-1-\nu}K_{\nu}(s)
+% -c_\tau s^{2\tau-\nu}K_{\nu+1}(s)\\
+% &=2\tau s^{d-1}\,c_\tau s^{\nu}K_{\nu}(s)
+% -s^{d-1}\,c_\tau s^{\nu+1}K_{\nu+1}(s)\\
+% &=2\tau s^{d-1}\bigl(\phi_\tau(s)-\phi_{\tau+1}(s)\bigr),
+% \end{align*}
+% where the second step uses $2\tau-\nu=d+\nu$ and the third uses
+% $c_\tau=2\tau c_{\tau+1}$. Fix $0<\delta<r$ and integrate over
+% $(\delta,r)$:
+% \[
+% r^d\phi_\tau(r)-\delta^d\phi_\tau(\delta)
+% =2\tau\int_\delta^r s^{d-1}\phi_\tau(s)\,\mathrm ds
+% -2\tau\int_\delta^r s^{d-1}\phi_{\tau+1}(s)\,\mathrm ds.
+% \]
+% By \eqref{eq:div_free_matern_origin}, applied to $\tau$ and to
+% $\tau+1$, we have $\delta^d\phi_\tau(\delta)\to0$, and both
+% integrands are integrable at zero. Letting $\delta\to0$ gives
+% \[
+% r^d\phi_\tau(r)=2\tau r^d\bigl(h_\tau(r)-h_{\tau+1}(r)\bigr).
+% \]
+% Dividing by $2\tau r^d$ proves \eqref{eq:div_free_matern_recursion}.
+% \end{proof}
+
+% \begin{example}[Explicit  Mat\'ern profiles in two and three dimensions]
+% \label{ex:div_free_matern}
+% When $\tau-d/2$ is a positive half-integer, the Mat\'ern profile
+% is a polynomial times $e^{-r}$
+% (see e.g., \cite[(10.49.12)]{DLMF}).
+% The smallest such order satisfying $\tau>d/2+2$ is
+% $\tau=(d+5)/2$, for which the Bessel order is $5/2$.
+% The identity
+% \[
+% K_{5/2}(r)=\sqrt{\frac{\pi}{2r}}\,e^{-r}
+% \left(1+\frac{3}{r}+\frac{3}{r^2}\right)
+% \]
+% therefore yields
+% \[
+% \phi_{(d+5)/2}(r)
+% =c_{(d+5)/2}\sqrt{\frac{\pi}{2}}\,
+% e^{-r}(r^2+3r+3).
+% \]
+
+% For $d=2$, we choose $\tau=7/2$ and obtain
+% \[
+% \phi_{7/2}(r)=\frac{e^{-r}}{15}(r^2+3r+3).
+% \]
+% Here \eqref{eq:div_free_matern_h_2d} gives $h_{7/2}$ directly.
+% Substituting the half-integer formula for $K_{7/2}$ yields
+% \[
+% h_{7/2}(r)
+% =\frac{1-c_{7/2}r^{7/2}K_{7/2}(r)}{r^2}
+% =\frac{1-e^{-r}
+% \left(1+r+\frac{2r^2}{5}+\frac{r^3}{15}\right)}{r^2}.
+% \]
+
+% For $d=3$, we choose $\tau=4$, so
+% \[
+% \phi_4(r)=\sqrt{\frac{\pi}{2}}\,
+% \frac{e^{-r}}{48}(r^2+3r+3).
+% \]
+% To compute $h_4$, we start at order $\tau=1$. Since
+% $K_{-1/2}=K_{1/2}$ and
+% $K_{1/2}(r)=\sqrt{\pi/(2r)}\,e^{-r}$, we have
+% \[
+% \phi_1(r)=\sqrt{\frac{\pi}{2}}\,\frac{e^{-r}}{r},
+% \qquad
+% h_1(r)=\sqrt{\frac{\pi}{2}}\,
+% \frac{1}{r^3}\int_0^r s e^{-s}\,\mathrm ds
+% =\sqrt{\frac{\pi}{2}}\,
+% \frac{1-(1+r)e^{-r}}{r^3}.
+% \]
+% Three applications of \eqref{eq:div_free_matern_recursion} give
+% \[
+% h_4=h_1-\frac{\phi_1}{2}
+%          -\frac{\phi_2}{4}
+%          -\frac{\phi_3}{6}.
+% \]
+% Using the intermediate profiles
+% \[
+% \phi_2(r)=\sqrt{\frac{\pi}{2}}\,\frac{e^{-r}}{2},
+% \qquad
+% \phi_3(r)=\sqrt{\frac{\pi}{2}}\,\frac{e^{-r}}{8}(1+r),
+% \]
+% we obtain with formula \eqref{eq:div_free_matern_recursion}
+% \[
+% h_4(r)=\sqrt{\frac{\pi}{2}}\,
+% \frac{1-e^{-r}
+% \left(1+r+\frac{r^2}{2}+\frac{7r^3}{48}+\frac{r^4}{48}\right)}{r^3}.
+% \]
+
+% In both dimensions, inserting $\phi_\tau$ and $h_\tau$ into
+% \eqref{eq:div_free_radial_formula} determines the projected kernel
+% for $z\ne0$. Its value at the origin follows from
+% \[
+% \Phi_{\mathrm{div}}(0)=\frac{d-1}{d}\phi_\tau(0)I_d.
+% \]
+% Since $\phi_{7/2}(0)=1/5$ in two dimensions and
+% $\phi_4(0)=\sqrt{\pi/2}/16$ in three dimensions, this gives
+% \[
+% \Phi_{\mathrm{div}}(0)=
+% \begin{cases}
+% \frac{1}{10}I_2, & d=2,\ \tau=7/2,\\[1mm]
+% \frac{1}{24}\sqrt{\frac{\pi}{2}}\,I_3, & d=3,\ \tau=4.
+% \end{cases}
+% \]
+% A shape parameter $\varepsilon>0$ is introduced by replacing
+% $r$ with $\varepsilon r$ in both $\phi_\tau$ and $h_\tau$,
+% as in Remark~\ref{rem:div_free_radial_scaling}.
+% \end{example}
+
+% \begin{remark}[Numerical evaluation of the Mat\'ern radial averages]
+% \label{rem:div_free_matern_numerics}
+% The closed forms of Example~\ref{ex:div_free_matern} are exact, but they are
+% unsuitable for evaluation at small $r$. For instance,
+% \[
+% h_{7/2}(r)=\frac{1-e^{-r}\bigl(1+r+\frac25r^2+\frac1{15}r^3\bigr)}{r^2},
+% \]
+% and for $r\to0$ the numerator is the difference of two numbers close to $1$,
+% while its exact value is only of size $r^2/10$.
+
+
+% A cancellation-free form follows directly from the definition of $h_\tau$, as
+% for the Gaussian in Example~\ref{ex:div_free_gaussian}. Inserting
+% $\phi_\tau(s)=c_\tau\sqrt{\pi/2}\,e^{-s}P_n(s)$, $P_n(s)=\sum_ip_is^i$, and
+% integrating term by term gives
+% \[
+% h_\tau(r)=c_\tau\sqrt{\frac\pi2}\,\frac{1}{r^d}\sum_ip_i\,\gamma(d+i,r),
+% \qquad\text{e.g.}\quad
+% h_{7/2}(r)=\frac{3\gamma(2,r)+3\gamma(3,r)+\gamma(4,r)}{15\,r^2}\quad(d=2).
+% \]
+% For the derivatives, let $D:=\frac1r\frac{\mathrm d}{\mathrm dr}$, so that
+% $\frac{\mathrm d^k}{\mathrm ds^k}=2^{-k}D^k$. The identity
+% $D^k\bigl(r^\nu K_\nu(r)\bigr)=(-1)^kr^{\nu-k}K_{\nu-k}(r)$
+% \cite[(10.29.4)]{DLMF} and $K_{-\mu}=K_\mu$ show that
+% $D^k\phi_\tau(r)=(-1)^kc_\tau\sqrt{\pi/2}\,e^{-r}\sum_ja_{k,j}r^j$ with
+% $a_{k,j}\ge0$. Here $j<0$ occurs only for $k>n$, in accordance with
+% $\varphi_\tau\in C^{2n}(\R^d)$. Differentiating under the integral sign in
+% $h_\tau(r)=\int_0^1t^{d-1}\phi_\tau(rt)\,\mathrm dt$ then yields
+% \[
+% \frac{\mathrm d^k}{\mathrm ds^k}h_\tau(\sqrt s)
+% =(-1)^k\,2^{-k}c_\tau\sqrt{\frac\pi2}\;\frac{1}{r^{d+2k}}
+% \sum_ja_{k,j}\,\gamma(d+2k+j,\,r).
+% \]
+
+% This form is easier to handle in three respects. First, all terms of the sum
+% have the same sign and $\gamma(a,r)$ can be evaluated to full relative
+% precision also for small $r$, so no digits are lost. Second, one formula
+% covers every dimension $d$ and every derivative order $k$. The closed forms
+% instead require a separate computation for each $d$ (directly for $d=2$, a
+% recursion through orders $\tau\le d/2$ for $d=3$), and their derivatives
+% have to be computed by hand. Third, the value at the origin follows directly:
+% $\frac{\mathrm d^k}{\mathrm ds^k}h_\tau(0)=D^k\phi_\tau(0)/(2^k(d+2k))$ for
+% $k\le n$, in particular $h_\tau(0)=\phi_\tau(0)/d$.
+% \end{remark}
+
+% % Finally, we compute the divergence-free version of some Inverse multiquadrics (\textcolor{red}{Remove if not used in numerics}).
+% % \begin{example}[Inverse multiquadrics]
+% % \label{ex:div_free_imq}
+% % Let $\phi(r)=(1+r^2)^{-\beta}$ with $\beta>d/2$. Then
+% % $\varphi\in C(\R^d)\cap L^1(\R^d)$, and by
+% % \cite[Theorem~6.13]{Wendland_2004} with $c=1$, together with
+% % $K_{-\nu}=K_\nu$,
+% % \[
+% % \widehat\varphi(\omega)=\phi_\beta\bigl(\|\omega\|_2\bigr),
+% % \]
+% % where $\phi_\beta$ is the Mat\'ern profile
+% % \eqref{eq:div_free_matern_function}. Since $K_\nu(r)>0$ and
+% % $K_\nu(r)\sim\sqrt{\pi/(2r)}\,e^{-r}$ as $r\to\infty$
+% % (see \cite[(10.25.3)]{DLMF}), the function $\widehat\varphi$ is positive
+% % and decays exponentially. In particular, it has finite moments of
+% % all orders, so Assumption~\ref{ass:div_free_projected} holds.
+
+% % Let $d=2$, so that $\beta>1$. The substitution $u=1+s^2$ gives
+% % \[
+% % h(r)
+% % =\frac1{r^2}\int_0^r s\,(1+s^2)^{-\beta}\,\mathrm ds
+% % =\frac1{2r^2}\int_1^{1+r^2}u^{-\beta}\,\mathrm du
+% % =\frac{1-(1+r^2)^{1-\beta}}{2(\beta-1)\,r^2}.
+% % \]
+% % For $\beta=2$, this simplifies to $h(r)=1/\bigl(2(1+r^2)\bigr)$, and
+% % \eqref{eq:div_free_radial_formula} becomes 
+% % \[
+% % \Phi_{\mathrm{div}}(z)
+% % =\frac{1-r^2}{2(1+r^2)^2}\,I_2
+% % +\frac{zz^\top}{(1+r^2)^2}.
+% % \]
+
+% % Let $d=3$ and $\beta=2$. The identity
+% % \[
+% % \frac{\mathrm d}{\mathrm ds}\Bigl(\arctan s-\frac{s}{1+s^2}\Bigr)
+% % =\frac{2s^2}{(1+s^2)^2}
+% % \]
+% % gives
+% % \[
+% % h(r)
+% % =\frac1{r^3}\int_0^{r}\frac{s^2}{(1+s^2)^2}\,\mathrm ds
+% % =\frac1{2r^3}\left(\arctan r-\frac{r}{1+r^2}\right).
+% % \]
+
+% % In both cases, inserting $\phi$ and $h$ into
+% % \eqref{eq:div_free_radial_formula} determines the projected kernel
+% % for $z\ne0$. Since $\phi(0)=1$, its value at the origin is
+% % $\Phi_{\mathrm{div}}(0)=\frac{d-1}{d}I_d$.
+% % A shape parameter $\varepsilon>0$ is introduced by replacing
+% % $r$ with $\varepsilon r$ in both $\phi$ and $h$,
+% % as in Remark~\ref{rem:div_free_radial_scaling}. The assumption
+% % remains valid, since the Fourier transform of
+% % $\varphi(\varepsilon\,\cdot)$ is
+% % $\varepsilon^{-d}\widehat\varphi(\cdot/\varepsilon)$.
+% % \end{example}
+
+% % \begin{table}[H]
+% % \centering
+% % \renewcommand{\arraystretch}{2.2}
+% % \begin{tabular}{llll}
+% % \hline
+% % Kernel & $\phi(r)$ & $d$ & $h(r)$ \\
+% % \hline
+% % Gaussian & $e^{-r^2}$ & $2$ &
+% % $\dfrac{1-e^{-r^2}}{2r^2}$ \\
+% %  & & $3$ &
+% % $\dfrac{\sqrt\pi\,\operatorname{erf}(r)}{4r^3}
+% % -\dfrac{e^{-r^2}}{2r^2}$ \\
+% % Mat\'ern, $\tau=\tfrac72$ & $\dfrac{e^{-r}}{15}(r^2+3r+3)$ & $2$ &
+% % $\dfrac1{r^2}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{2r^2}{5}
+% % +\tfrac{r^3}{15}\bigr)\Bigr)$ \\
+% % Mat\'ern, $\tau=4$ &
+% % $\sqrt{\dfrac\pi2}\,\dfrac{e^{-r}}{48}(r^2+3r+3)$ & $3$ &
+% % $\sqrt{\dfrac\pi2}\,\dfrac1{r^3}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{r^2}{2}
+% % +\tfrac{7r^3}{48}+\tfrac{r^4}{48}\bigr)\Bigr)$ \\
+% % Inverse multiquadric, $\beta>1$ & $(1+r^2)^{-\beta}$ & $2$ &
+% % $\dfrac{1-(1+r^2)^{1-\beta}}{2(\beta-1)\,r^2}$ \\
+% % Inverse multiquadric, $\beta=2$ & $(1+r^2)^{-2}$ & $3$ &
+% % $\dfrac1{2r^3}\Bigl(\arctan r-\dfrac{r}{1+r^2}\Bigr)$ \\
+% % \hline
+% % \end{tabular}
+% % \caption{The function $h$ from \eqref{eq:div_free_radial_h} for the
+% % kernels of Examples~\ref{ex:div_free_gaussian},
+% % \ref{ex:div_free_matern} and~\ref{ex:div_free_imq}, given for
+% % $\varepsilon=1$. A shape parameter is introduced as in
+% % Remark~\ref{rem:div_free_radial_scaling}. In all cases,
+% % $h(0)=\phi(0)/d$.}
+% % \label{tab:div_free_radial_h}
+% % \end{table}
+
+% \begin{table}[H]
+% \centering
+% \renewcommand{\arraystretch}{2.2}
+% \begin{tabular}{llll}
+% \hline
+% Kernel & $\phi(r)$ & $d$ & $h(r)$ \\
+% \hline
+% Gaussian & $e^{-r^2}$ & $2$ &
+% $\dfrac{1-e^{-r^2}}{2r^2}$ \\
+%  & & $3$ &
+% $\dfrac{\sqrt\pi\,\operatorname{erf}(r)}{4r^3}
+% -\dfrac{e^{-r^2}}{2r^2}$ \\
+% Mat\'ern, $\tau=\tfrac72$ & $\dfrac{e^{-r}}{15}(r^2+3r+3)$ & $2$ &
+% $\dfrac1{r^2}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{2r^2}{5}
+% +\tfrac{r^3}{15}\bigr)\Bigr)$ \\
+% Mat\'ern, $\tau=4$ &
+% $\sqrt{\dfrac\pi2}\,\dfrac{e^{-r}}{48}(r^2+3r+3)$ & $3$ &
+% $\sqrt{\dfrac\pi2}\,\dfrac1{r^3}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{r^2}{2}
+% +\tfrac{7r^3}{48}+\tfrac{r^4}{48}\bigr)\Bigr)$ \\
+% \hline
+% \end{tabular}
+% \caption{The function $h$ from \eqref{eq:div_free_radial_h} for the
+% kernels of Examples~\ref{ex:div_free_gaussian}
+% and~\ref{ex:div_free_matern}, given for
+% $\varepsilon=1$. A shape parameter is introduced as in
+% Remark~\ref{rem:div_free_radial_scaling}. In all cases,
+% $h(0)=\phi(0)/d$.}
+% \label{tab:div_free_radial_h}
+% \end{table}
+
 To construct Sobolev kernels, we use the Mat\'ern functions, also called Sobolev splines
 \cite[Section~4.4]{fasshauer2007meshfree}. For $\tau>0$, define
 \begin{equation}
@@ -1679,297 +2064,114 @@ For $\tau>d/2+2$, Corollary~\ref{cor:div_free_sobolev} therefore
 identifies the native space of the projected kernel with
 $H^\tau(\R^d;\mathrm{div})$.
 
-To evaluate this kernel using \eqref{eq:div_free_radial_formula},
-we need the radial average
+For the explicit evaluation of $\phi_\tau$ and $h_\tau$, we restrict
+ourselves to half-integer Bessel orders, i.e.,
 \[
-h_\tau(r):=\frac{1}{r^d}\int_0^r s^{d-1}\phi_\tau(s)\,\mathrm ds,
-\qquad r>0.
+\tau-\frac d2=n+\frac12,\qquad n\in\N_0.
 \]
-The recursion in Lemma~\ref{lem:div_free_matern} below relates
-$h_\tau$ to $h_{\tau-1}$, so it also involves orders
-$\tau\le d/2$. For these orders, $\phi_\tau$ is unbounded at the
-origin and does not define a kernel. Nevertheless the integral in $h(r)$ is still
-finite. With the behaviour of $K_\nu$ as $s \to 0$
-(see properties \cite[(10.27.3), (10.30.2), (10.30.3)]{DLMF}), one can show
-\begin{equation}
-\phi_\tau(s)=
-\begin{cases}
-\mathcal O(1), & \tau>d/2,\\
-\mathcal O(|\ln s|), & \tau=d/2,\\
-\mathcal O(s^{2\tau-d}), & \tau<d/2,
-\end{cases}
-\qquad s\to0.
-\label{eq:div_free_matern_origin}
-\end{equation}
-Consequently,
+In this case, the condition $\tau>d/2+2$ is equivalent to $n\ge2$.
+By \cite[(10.49.1), (10.49.12)]{DLMF}, we have
 \[
-s^{d-1}\phi_\tau(s)=
-\begin{cases}
-\mathcal O(s^{d-1}), & \tau>d/2,\\
-\mathcal O(s^{d-1}|\ln s|), & \tau=d/2,\\
-\mathcal O(s^{2\tau-1}), & 0<\tau<d/2,
-\end{cases}
-\qquad s\to0.
+r^{n+1/2}K_{n+1/2}(r)
+=\sqrt{\frac\pi2}\,e^{-r}P_n(r),
+\qquad
+P_n(r):=\sum_{j=0}^n p_{n,j}r^j,
+\qquad
+p_{n,j}:=\frac{(2n-j)!}{2^{n-j}(n-j)!\,j!}.
 \]
-Each expression is integrable at zero. Hence $h_\tau(r)$ is
-well defined for every $\tau>0$ and $r>0$. Moreover,
-$s^d\phi_\tau(s)\to0$ as $s\to0$.
+Thus, as for the Gaussian in Example~\ref{ex:div_free_gaussian},
+we can express $h_\tau$ in terms of the lower incomplete gamma
+function.
 
 \begin{lemma}[Radial averages of Mat\'ern functions]
 \label{lem:div_free_matern}
-For $\tau>0$ and $r>0$, in dimension $d=2$,
+Let $\tau=d/2+n+1/2$ with $n\in\N$, $n\ge2$, and let $h_\tau$
+be given by \eqref{eq:div_free_radial_h} with $\phi=\phi_\tau$.
+Then, for $r>0$,
 \begin{equation}
-h_\tau(r)=\frac{1-c_\tau r^\tau K_\tau(r)}{r^2}.
-\label{eq:div_free_matern_h_2d}
+\begin{aligned}
+\phi_\tau(r)
+&=c_\tau\sqrt{\frac\pi2}\,e^{-r}P_n(r),\\
+h_\tau(r)
+&=c_\tau\sqrt{\frac\pi2}\,\frac1{r^d}
+  \sum_{j=0}^n p_{n,j}\,\gamma(d+j,r).
+\end{aligned}
+\label{eq:div_free_matern_gamma}
 \end{equation}
-In every dimension $d\in\N$,
-\begin{equation}
-h_{\tau+1}(r)=h_\tau(r)-\frac{\phi_\tau(r)}{2\tau}.
-\label{eq:div_free_matern_recursion}
-\end{equation}
+Moreover, $h_\tau(0)=\phi_\tau(0)/d
+=c_\tau\sqrt{\pi/2}\,p_{n,0}/d$.
 \end{lemma}
 
 \begin{proof}
-Let $d=2$. By \cite[(10.29.4)]{DLMF} with $k=1$,
+The first identity follows by inserting the representation of
+$K_{n+1/2}$ into \eqref{eq:div_free_matern_function}. Hence,
 \[
-\frac{\mathrm d}{\mathrm ds}\bigl(s^{\tau}K_{\tau}(s)\bigr)
-=-s^{\tau}K_{\tau-1}(s)=-\frac{s\,\phi_\tau(s)}{c_\tau}.
+h_\tau(r)
+=\frac1{r^d}\int_0^r s^{d-1}\phi_\tau(s)\,\mathrm ds
+=c_\tau\sqrt{\frac\pi2}\,\frac1{r^d}
+  \sum_{j=0}^n p_{n,j}\int_0^r s^{d+j-1}e^{-s}\,\mathrm ds.
 \]
-Since $\tau>0$, \cite[(10.30.2)]{DLMF} states for $s \to 0$,
-that $K_\tau(s)\sim\tfrac12\Gamma(\tau)\bigl(\tfrac12 s\bigr)^{-\tau}$.
-This gives
-\[
-\lim_{s\to0}s^{\tau}K_{\tau}(s)
-=\tfrac12\Gamma(\tau)\,2^{\tau}
-=2^{\tau-1}\Gamma(\tau)
-=\frac{1}{c_\tau}.
-\]
-Integrating the derivative identity over $(0,r)$ therefore yields \eqref{eq:div_free_matern_h_2d}
-\[
-r^2h_\tau(r)=\int_0^r s\,\phi_\tau(s)\,\mathrm ds
-=-c_\tau\bigl[s^{\tau}K_{\tau}(s)\bigr]_{s=0}^{s=r}
-=1-c_\tau r^{\tau}K_{\tau}(r).
-\]
-
-Now let $d\in\N$ be arbitrary and set $\nu:=\tau-d/2$. Then
-\[
-\phi_\tau(s)=c_\tau s^{\nu}K_{\nu}(s),
-\qquad
-\phi_{\tau+1}(s)=c_{\tau+1}s^{\nu+1}K_{\nu+1}(s),
-\]
-and, since $d+\nu=2\tau-\nu$,
-\[
-s^d\phi_\tau(s)=c_\tau s^{2\tau}\cdot s^{-\nu}K_{\nu}(s).
-\]
-By \cite[(10.29.4)]{DLMF} applied to $K_\nu$,
-$\frac{\mathrm d}{\mathrm ds}\bigl(s^{-\nu}K_{\nu}(s)\bigr)
-=-s^{-\nu}K_{\nu+1}(s)$. The product rule therefore gives
-\begin{align*}
-\frac{\mathrm d}{\mathrm ds}\bigl(s^d\phi_\tau(s)\bigr)
-&=2\tau c_\tau s^{2\tau-1-\nu}K_{\nu}(s)
--c_\tau s^{2\tau-\nu}K_{\nu+1}(s)\\
-&=2\tau s^{d-1}\,c_\tau s^{\nu}K_{\nu}(s)
--s^{d-1}\,c_\tau s^{\nu+1}K_{\nu+1}(s)\\
-&=2\tau s^{d-1}\bigl(\phi_\tau(s)-\phi_{\tau+1}(s)\bigr),
-\end{align*}
-where the second step uses $2\tau-\nu=d+\nu$ and the third uses
-$c_\tau=2\tau c_{\tau+1}$. Fix $0<\delta<r$ and integrate over
-$(\delta,r)$:
-\[
-r^d\phi_\tau(r)-\delta^d\phi_\tau(\delta)
-=2\tau\int_\delta^r s^{d-1}\phi_\tau(s)\,\mathrm ds
--2\tau\int_\delta^r s^{d-1}\phi_{\tau+1}(s)\,\mathrm ds.
-\]
-By \eqref{eq:div_free_matern_origin}, applied to $\tau$ and to
-$\tau+1$, we have $\delta^d\phi_\tau(\delta)\to0$, and both
-integrands are integrable at zero. Letting $\delta\to0$ gives
-\[
-r^d\phi_\tau(r)=2\tau r^d\bigl(h_\tau(r)-h_{\tau+1}(r)\bigr).
-\]
-Dividing by $2\tau r^d$ proves \eqref{eq:div_free_matern_recursion}.
+The integrals are precisely $\gamma(d+j,r)$. The value at the
+origin follows from $P_n(0)=p_{n,0}$.
 \end{proof}
 
-\begin{example}[Explicit  Mat\'ern profiles in two and three dimensions]
+\begin{example}[Mat\'ern functions of Bessel order $5/2$]
 \label{ex:div_free_matern}
-When $\tau-d/2$ is a positive half-integer, the Mat\'ern profile
-is a polynomial times $e^{-r}$
-(see e.g., \cite[(10.49.12)]{DLMF}).
-The smallest such order satisfying $\tau>d/2+2$ is
-$\tau=(d+5)/2$, for which the Bessel order is $5/2$.
-The identity
+The smallest half-integer Bessel order satisfying $\tau>d/2+2$
+is $5/2$, i.e., $\tau=(d+5)/2$. Since $P_2(r)=r^2+3r+3$,
+Lemma~\ref{lem:div_free_matern} yields
 \[
-K_{5/2}(r)=\sqrt{\frac{\pi}{2r}}\,e^{-r}
-\left(1+\frac{3}{r}+\frac{3}{r^2}\right)
+\begin{aligned}
+\phi_\tau(r)
+&=c_\tau\sqrt{\frac\pi2}\,e^{-r}(r^2+3r+3),\\
+h_\tau(r)
+&=c_\tau\sqrt{\frac\pi2}\,
+  \frac{3\gamma(d,r)+3\gamma(d+1,r)+\gamma(d+2,r)}{r^d}.
+\end{aligned}
 \]
-therefore yields
+In particular, for $d=2$ and $d=3$, we obtain $\tau=7/2$ and
+$\tau=4$, respectively. Inserting the corresponding functions
+from Table~\ref{tab:div_free_radial_h} into
+\eqref{eq:div_free_radial_formula} gives the projected kernel
+for $z\ne0$. At the origin, we have
 \[
-\phi_{(d+5)/2}(r)
-=c_{(d+5)/2}\sqrt{\frac{\pi}{2}}\,
-e^{-r}(r^2+3r+3).
-\]
-
-For $d=2$, we choose $\tau=7/2$ and obtain
-\[
-\phi_{7/2}(r)=\frac{e^{-r}}{15}(r^2+3r+3).
-\]
-Here \eqref{eq:div_free_matern_h_2d} gives $h_{7/2}$ directly.
-Substituting the half-integer formula for $K_{7/2}$ yields
-\[
-h_{7/2}(r)
-=\frac{1-c_{7/2}r^{7/2}K_{7/2}(r)}{r^2}
-=\frac{1-e^{-r}
-\left(1+r+\frac{2r^2}{5}+\frac{r^3}{15}\right)}{r^2}.
-\]
-
-For $d=3$, we choose $\tau=4$, so
-\[
-\phi_4(r)=\sqrt{\frac{\pi}{2}}\,
-\frac{e^{-r}}{48}(r^2+3r+3).
-\]
-To compute $h_4$, we start at order $\tau=1$. Since
-$K_{-1/2}=K_{1/2}$ and
-$K_{1/2}(r)=\sqrt{\pi/(2r)}\,e^{-r}$, we have
-\[
-\phi_1(r)=\sqrt{\frac{\pi}{2}}\,\frac{e^{-r}}{r},
-\qquad
-h_1(r)=\sqrt{\frac{\pi}{2}}\,
-\frac{1}{r^3}\int_0^r s e^{-s}\,\mathrm ds
-=\sqrt{\frac{\pi}{2}}\,
-\frac{1-(1+r)e^{-r}}{r^3}.
-\]
-Three applications of \eqref{eq:div_free_matern_recursion} give
-\[
-h_4=h_1-\frac{\phi_1}{2}
-         -\frac{\phi_2}{4}
-         -\frac{\phi_3}{6}.
-\]
-Using the intermediate profiles
-\[
-\phi_2(r)=\sqrt{\frac{\pi}{2}}\,\frac{e^{-r}}{2},
-\qquad
-\phi_3(r)=\sqrt{\frac{\pi}{2}}\,\frac{e^{-r}}{8}(1+r),
-\]
-we obtain with formula \eqref{eq:div_free_matern_recursion}
-\[
-h_4(r)=\sqrt{\frac{\pi}{2}}\,
-\frac{1-e^{-r}
-\left(1+r+\frac{r^2}{2}+\frac{7r^3}{48}+\frac{r^4}{48}\right)}{r^3}.
-\]
-
-In both dimensions, inserting $\phi_\tau$ and $h_\tau$ into
-\eqref{eq:div_free_radial_formula} determines the projected kernel
-for $z\ne0$. Its value at the origin follows from
-\[
-\Phi_{\mathrm{div}}(0)=\frac{d-1}{d}\phi_\tau(0)I_d.
-\]
-Since $\phi_{7/2}(0)=1/5$ in two dimensions and
-$\phi_4(0)=\sqrt{\pi/2}/16$ in three dimensions, this gives
-\[
-\Phi_{\mathrm{div}}(0)=
-\begin{cases}
-\frac{1}{10}I_2, & d=2,\ \tau=7/2,\\[1mm]
-\frac{1}{24}\sqrt{\frac{\pi}{2}}\,I_3, & d=3,\ \tau=4.
+\Phi_{\mathrm{div}}(0)=\frac{d-1}{d}\phi_\tau(0)I_d
+=\begin{cases}
+\frac1{10}I_2, & d=2,\ \tau=7/2,\\[1mm]
+\frac1{24}\sqrt{\frac\pi2}\,I_3, & d=3,\ \tau=4.
 \end{cases}
 \]
-A shape parameter $\varepsilon>0$ is introduced by replacing
-$r$ with $\varepsilon r$ in both $\phi_\tau$ and $h_\tau$,
-as in Remark~\ref{rem:div_free_radial_scaling}.
 \end{example}
 
-% Finally, we compute the divergence-free version of some Inverse multiquadrics (\textcolor{red}{Remove if not used in numerics}).
-% \begin{example}[Inverse multiquadrics]
-% \label{ex:div_free_imq}
-% Let $\phi(r)=(1+r^2)^{-\beta}$ with $\beta>d/2$. Then
-% $\varphi\in C(\R^d)\cap L^1(\R^d)$, and by
-% \cite[Theorem~6.13]{Wendland_2004} with $c=1$, together with
-% $K_{-\nu}=K_\nu$,
-% \[
-% \widehat\varphi(\omega)=\phi_\beta\bigl(\|\omega\|_2\bigr),
-% \]
-% where $\phi_\beta$ is the Mat\'ern profile
-% \eqref{eq:div_free_matern_function}. Since $K_\nu(r)>0$ and
-% $K_\nu(r)\sim\sqrt{\pi/(2r)}\,e^{-r}$ as $r\to\infty$
-% (see \cite[(10.25.3)]{DLMF}), the function $\widehat\varphi$ is positive
-% and decays exponentially. In particular, it has finite moments of
-% all orders, so Assumption~\ref{ass:div_free_projected} holds.
-
-% Let $d=2$, so that $\beta>1$. The substitution $u=1+s^2$ gives
-% \[
-% h(r)
-% =\frac1{r^2}\int_0^r s\,(1+s^2)^{-\beta}\,\mathrm ds
-% =\frac1{2r^2}\int_1^{1+r^2}u^{-\beta}\,\mathrm du
-% =\frac{1-(1+r^2)^{1-\beta}}{2(\beta-1)\,r^2}.
-% \]
-% For $\beta=2$, this simplifies to $h(r)=1/\bigl(2(1+r^2)\bigr)$, and
-% \eqref{eq:div_free_radial_formula} becomes 
-% \[
-% \Phi_{\mathrm{div}}(z)
-% =\frac{1-r^2}{2(1+r^2)^2}\,I_2
-% +\frac{zz^\top}{(1+r^2)^2}.
-% \]
-
-% Let $d=3$ and $\beta=2$. The identity
-% \[
-% \frac{\mathrm d}{\mathrm ds}\Bigl(\arctan s-\frac{s}{1+s^2}\Bigr)
-% =\frac{2s^2}{(1+s^2)^2}
-% \]
-% gives
-% \[
-% h(r)
-% =\frac1{r^3}\int_0^{r}\frac{s^2}{(1+s^2)^2}\,\mathrm ds
-% =\frac1{2r^3}\left(\arctan r-\frac{r}{1+r^2}\right).
-% \]
-
-% In both cases, inserting $\phi$ and $h$ into
-% \eqref{eq:div_free_radial_formula} determines the projected kernel
-% for $z\ne0$. Since $\phi(0)=1$, its value at the origin is
-% $\Phi_{\mathrm{div}}(0)=\frac{d-1}{d}I_d$.
-% A shape parameter $\varepsilon>0$ is introduced by replacing
-% $r$ with $\varepsilon r$ in both $\phi$ and $h$,
-% as in Remark~\ref{rem:div_free_radial_scaling}. The assumption
-% remains valid, since the Fourier transform of
-% $\varphi(\varepsilon\,\cdot)$ is
-% $\varepsilon^{-d}\widehat\varphi(\cdot/\varepsilon)$.
-% \end{example}
-
-% \begin{table}[H]
-% \centering
-% \renewcommand{\arraystretch}{2.2}
-% \begin{tabular}{llll}
-% \hline
-% Kernel & $\phi(r)$ & $d$ & $h(r)$ \\
-% \hline
-% Gaussian & $e^{-r^2}$ & $2$ &
-% $\dfrac{1-e^{-r^2}}{2r^2}$ \\
-%  & & $3$ &
-% $\dfrac{\sqrt\pi\,\operatorname{erf}(r)}{4r^3}
-% -\dfrac{e^{-r^2}}{2r^2}$ \\
-% Mat\'ern, $\tau=\tfrac72$ & $\dfrac{e^{-r}}{15}(r^2+3r+3)$ & $2$ &
-% $\dfrac1{r^2}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{2r^2}{5}
-% +\tfrac{r^3}{15}\bigr)\Bigr)$ \\
-% Mat\'ern, $\tau=4$ &
-% $\sqrt{\dfrac\pi2}\,\dfrac{e^{-r}}{48}(r^2+3r+3)$ & $3$ &
-% $\sqrt{\dfrac\pi2}\,\dfrac1{r^3}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{r^2}{2}
-% +\tfrac{7r^3}{48}+\tfrac{r^4}{48}\bigr)\Bigr)$ \\
-% Inverse multiquadric, $\beta>1$ & $(1+r^2)^{-\beta}$ & $2$ &
-% $\dfrac{1-(1+r^2)^{1-\beta}}{2(\beta-1)\,r^2}$ \\
-% Inverse multiquadric, $\beta=2$ & $(1+r^2)^{-2}$ & $3$ &
-% $\dfrac1{2r^3}\Bigl(\arctan r-\dfrac{r}{1+r^2}\Bigr)$ \\
-% \hline
-% \end{tabular}
-% \caption{The function $h$ from \eqref{eq:div_free_radial_h} for the
-% kernels of Examples~\ref{ex:div_free_gaussian},
-% \ref{ex:div_free_matern} and~\ref{ex:div_free_imq}, given for
-% $\varepsilon=1$. A shape parameter is introduced as in
-% Remark~\ref{rem:div_free_radial_scaling}. In all cases,
-% $h(0)=\phi(0)/d$.}
-% \label{tab:div_free_radial_h}
-% \end{table}
+\begin{remark}[Derivatives of the radial averages]
+\label{rem:div_free_matern_numerics}
+If needed, derivatives with respect to the squared distance $s=r^2$
+can be computed by differentiating under the integral sign.
+Setting $f(s):=\phi_\tau(\sqrt{s})$, we obtain for
+$0\le k\le n$
+\[
+\frac{\mathrm d^k}{\mathrm ds^k}h_\tau(\sqrt{s})
+=\int_0^1 t^{d+2k-1}f^{(k)}(t^2s)\,\mathrm dt.
+\]
+By \cite[(10.29.4)]{DLMF} and the identity
+$\mathrm d/\mathrm ds=(2r)^{-1}\mathrm d/\mathrm dr$
+for $s=r^2>0$, we have
+\[
+f^{(k)}(s)
+=c_\tau\sqrt{\frac\pi2}
+ \left(-\frac12\right)^k
+ e^{-\sqrt{s}}P_{n-k}(\sqrt{s}),
+\qquad 0\le k\le n,
+\]
+with continuous extension to $s=0$.
+\end{remark}
 
 \begin{table}[H]
 \centering
+\small
+\setlength{\tabcolsep}{4pt}
 \renewcommand{\arraystretch}{2.2}
-\begin{tabular}{llll}
+\begin{tabular}{@{}llll@{}}
 \hline
 Kernel & $\phi(r)$ & $d$ & $h(r)$ \\
 \hline
@@ -1979,18 +2181,16 @@ $\dfrac{1-e^{-r^2}}{2r^2}$ \\
 $\dfrac{\sqrt\pi\,\operatorname{erf}(r)}{4r^3}
 -\dfrac{e^{-r^2}}{2r^2}$ \\
 Mat\'ern, $\tau=\tfrac72$ & $\dfrac{e^{-r}}{15}(r^2+3r+3)$ & $2$ &
-$\dfrac1{r^2}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{2r^2}{5}
-+\tfrac{r^3}{15}\bigr)\Bigr)$ \\
+$\dfrac{3\gamma(2,r)+3\gamma(3,r)+\gamma(4,r)}{15r^2}$ \\
 Mat\'ern, $\tau=4$ &
 $\sqrt{\dfrac\pi2}\,\dfrac{e^{-r}}{48}(r^2+3r+3)$ & $3$ &
-$\sqrt{\dfrac\pi2}\,\dfrac1{r^3}\Bigl(1-e^{-r}\bigl(1+r+\tfrac{r^2}{2}
-+\tfrac{7r^3}{48}+\tfrac{r^4}{48}\bigr)\Bigr)$ \\
+$\sqrt{\dfrac\pi2}\,\dfrac{3\gamma(3,r)+3\gamma(4,r)+\gamma(5,r)}{48r^3}$ \\
 \hline
 \end{tabular}
 \caption{The function $h$ from \eqref{eq:div_free_radial_h} for the
 kernels of Examples~\ref{ex:div_free_gaussian}
-and~\ref{ex:div_free_matern}, given for
-$\varepsilon=1$. A shape parameter is introduced as in
+and~\ref{ex:div_free_matern}, given for $r>0$ and $\varepsilon=1$.
+A shape parameter is introduced as in
 Remark~\ref{rem:div_free_radial_scaling}. In all cases,
 $h(0)=\phi(0)/d$.}
 \label{tab:div_free_radial_h}
@@ -3346,6 +3546,83 @@ Since $\lambda(s_{z^{\mathrm{out}}})=z^{\mathrm{out}}$, the recovered
 function satisfies the nonlinear equality constraints
 $p(\lambda(s_{z^{\mathrm{out}}}))=r$ by construction.
 \end{remark}
+\subsection{The $f$-greedy Algorithm}
+\label{subsec:f_greedy}
+
+The solution of the optimal recovery problem \eqref{eq:nlor}
+requires the construction and factorization of the generalized
+Gram matrix $\mathbf K_\lambda\in\R^{M\times M}$.
+For large $M$, this becomes computationally demanding and the
+associated kernel matrices are typically ill-conditioned.
+
+To address these issues, we employ a residual-based greedy strategy
+as in \cite[Section~5]{ehring2025recoveryoptimalcontrolvalue}
+and \cite[Section~7]{bacchetta2026symmetric}.
+We consider a sufficiently fine, finite set of candidate points
+$\Omega_G\subset\overline\Omega$ and aim to select a much smaller
+subset $X_k\subset\Omega_G$ on which optimal recovery already
+yields a good approximation of the target function.
+
+To this end, we assume that each candidate $x\in\Omega_G$ carries
+functionals $\lambda_x\in(\mathcal H_K(\Omega)')^{M_x}$, a constraint
+map $p_x:\R^{M_x}\to\R^{n_x}$ of the form \eqref{eq:partially_affine}
+and a target $r_x\in\R^{n_x}$, describing the differential equation
+or the boundary condition at $x$. For $X\subset\Omega_G$, we set
+\[
+    \lambda_X:=(\lambda_x)_{x\in X},
+    \qquad
+    p_X\bigl((z_x)_{x\in X}\bigr):=\bigl(p_x(z_x)\bigr)_{x\in X},
+    \qquad
+    r_X:=(r_x)_{x\in X}.
+\]
+This yields a problem of the form \eqref{eq:nlor}, and we assume
+that the components of $\lambda_X$ are linearly independent.
+
+Starting from $X_0=\emptyset$ and $s_0=0$, the set of
+collocation points is enlarged iteratively by
+\begin{equation}
+    x_{k+1}\in
+    \operatorname*{arg\,max}_{x\in\Omega_G\setminus X_k}
+    \eta_{s_k}(x),
+    \qquad
+    X_{k+1}:=X_k\cup\{x_{k+1}\},
+    \label{eq:f_greedy_rule}
+\end{equation}
+where $\eta_{s_k}:\Omega_G\to\R_{\geq 0}$ is a target-dependent
+selection criterion and $s_k$ denotes the approximation obtained
+by solving \eqref{eq:nlor} with $\lambda_{X_k}$, $p_{X_k}$
+and $r_{X_k}$, using generalized interpolation for
+$p_{X_k}=\mathrm{id}$ and
+Algorithm~\ref{alg:gn_recovery} in the nonlinear case.
+
+In this work, we focus on the $f$-greedy rule, which selects
+points according to the pointwise magnitude of the current
+residual. Following the $f$-greedy criterion for matrix-valued
+kernel interpolation in
+\cite[Section~2.2]{10.1007/978-3-319-96415-7_8},
+we employ the Euclidean norm of the pointwise residual and define
+\begin{equation}
+    \eta_{s_k}(x)
+    :=\bigl\|r_x-p_x\bigl(\lambda_x(s_k)\bigr)\bigr\|_2.
+    \label{eq:f_greedy_residual}
+\end{equation}
+By construction, the constraints at all previously selected
+collocation points are satisfied, i.e.,
+$\eta_{s_k}(x)=0$ for all $x\in X_k$.
+In the nonlinear case, this holds independently of the
+convergence of the Gauss--Newton iteration
+(see Remark~\ref{rem:armijo}).
+The procedure is terminated once the maximum residual falls
+below a prescribed tolerance or a prescribed number of
+collocation points has been reached.
+
+For scalar linear elliptic PDEs, \cite{TizianAdaptiveMeshfree} derives
+convergence rates with a dimension-independent factor for
+target-dependent greedy collocation. For this reason we prefer
+adaptive center selection over grid–based designs, which may suffer from the curse of dimensionality. Although these results do not directly extend to the
+nonlinear, matrix-valued setting considered here, they
+motivate the use of the $f$-greedy algorithm in this work.
+
 
 \newpage
 \section{Optimal Recovery for the Stokes Equations}
@@ -6143,7 +6420,156 @@ The next iterate $\tilde z^{\mathrm{new}}=\tilde z^{\mathrm{old}}+\alpha\,\Delta
 
 \newpage
 \section{Numerical Experiments}
+\subsection{A cyclic $f$-greedy algorithm}
+\label{subsec:ns_cyclic_greedy}
 
+The $f$-greedy selection rule of Section~\ref{subsec:f_greedy}
+maximises the pointwise residual over all remaining candidate
+points at each iteration $k$. In the collocation setting of
+Section~\ref{subsec:ns_collocation}, we distinguish between four
+classes of collocation conditions, i.e., the momentum equation,
+the boundary and initial conditions and the divergence constraint.
+For each class $C\in\mathcal C:=\{\mathcal L^t,\mathcal B,
+\mathcal B_0,\mathcal D\}$, we choose a fixed set of candidate
+points according to
+\[
+  \Omega_{G,\mathcal L^t},\,\Omega_{G,\mathcal D}\subset\Omega_T,
+  \qquad \Omega_{G,\mathcal B}\subset\Sigma_T,
+  \qquad \Omega_{G,\mathcal B_0}\subset\{0\}\times\overline\Omega.
+\]
+Denoting by $X_{C,k}$ the points already selected from class $C$
+and by $\eta_{s_k}^C$ the corresponding residual \eqref{eq:f_greedy_residual}, the selection rule
+\eqref{eq:f_greedy_rule} takes the form
+\begin{equation}
+  (t_{k+1},x_{k+1},C_{k+1})\in
+  \argmax_{\substack{C\in\mathcal C\\
+                     (t,x)\in\Omega_{G,C}\setminus X_{C,k}}}
+  \eta_{s_k}^C(t,x).
+  \label{eq:ns_greedy_discrete}
+\end{equation}
+
+The difficulty with simply selecting according to
+\eqref{eq:ns_greedy_discrete} is that a large interior residual
+may prevent the selection of boundary or initial points for
+several iterations. On the other hand, we expect to require more
+momentum points than boundary or initial points due to the higher
+dimension of $\Omega_T$. We therefore make the class selection
+cyclic and keep the point selection within each class greedy.
+A similar strategy is used in
+\cite[Section~8, Fig.~1]{bacchetta2026symmetric} for a stationary
+nonlinear heat equation, where a boundary point is selected in
+every fourth iteration. Algorithm~\ref{alg:ns_cyclic_greedy}
+summarises our procedure.
+
+\begin{algorithm}[H]
+\caption{Cyclic $f$-greedy selection for the Navier--Stokes equations}
+\label{alg:ns_cyclic_greedy}
+\begin{algorithmic}[1]
+\Require Candidate sets $(\Omega_{G,C})_{C\in\mathcal C}$,
+         cycle $\pi=(\pi_1,\ldots,\pi_m)$, tolerance
+         $\varepsilon_{\mathrm G}$ and maximum number of selections $k_{\max}$
+\State $X_{C,0}\gets\emptyset$ for all $C\in\mathcal C$,
+       \quad $s_0\gets 0$, \quad $k\gets 0$
+\While{$k<k_{\max}$}
+  \State $j\gets (k\bmod m)+1$ \Comment{position in the cycle}
+  \State $C\gets\pi_j$ \Comment{proposed class}
+  \If{$R_{C,k}\leq\varepsilon_{\mathrm G}$}
+    \State Scan the remaining cycle entries in cyclic order
+    \State Set $C$ to the first class with $R_{C,k}>\varepsilon_{\mathrm G}$
+    \State \textbf{if} no such class exists \textbf{then break}
+  \EndIf
+  \State $(t_{k+1},x_{k+1})\in
+    \displaystyle\argmax_{(t,x)\in\Omega_{G,C}\setminus X_{C,k}}
+                        \eta_{s_k}^{C}(t,x)$
+    \Comment{$f$-greedy within the class}
+  \State $X_{C,k+1}\gets X_{C,k}\cup\{(t_{k+1},x_{k+1})\}$
+  \State $X_{A,k+1}\gets X_{A,k}$ for all $A\in\mathcal C\setminus\{C\}$
+  \State Update $s_{k+1}$ by optimal recovery on $(X_{A,k+1})_{A\in\mathcal C}$
+  \State $k\gets k+1$
+\EndWhile
+\State \Return selected points $(X_{C,k})_{C\in\mathcal C}$ and approximant $s_k$
+\end{algorithmic}
+\end{algorithm}
+
+Recall that $\mathcal L^t$ denotes the linear part of the momentum
+equation. For the selection of a momentum point, we also have to
+take the convection term $\mathcal Q$ into account. Thus, for
+$s_k=(s_{u,k},s_{p,k})^\top$, the residuals of the four classes
+are given by
+\begin{equation}
+\begin{aligned}
+  \eta_{s_k}^{\mathcal L^t}(t,x)
+    &:=\bigl\|f(t,x)-(\mathcal L^t s_k)(t,x)
+                       -\mathcal Q(s_k)(t,x)\bigr\|_2,\\
+  \eta_{s_k}^{\mathcal B}(t,x)
+    &:=\|g(t,x)-s_{u,k}(t,x)\|_2,\\
+  \eta_{s_k}^{\mathcal B_0}(0,x)
+    &:=\|u_0(x)-s_{u,k}(0,x)\|_2,\\
+  \eta_{s_k}^{\mathcal D}(t,x)
+    &:=|(\mathcal D s_k)(t,x)|.
+\end{aligned}
+\label{eq:ns_greedy_residuals}
+\end{equation}
+We denote the maximum residual of class $C$ by
+\[
+  R_{C,k}:=\max_{(t,x)\in\Omega_{G,C}\setminus X_{C,k}}
+              \eta_{s_k}^{C}(t,x),
+\]
+where we set $R_{C,k}=0$ if all points of this class have already
+been selected.
+
+For the componentwise and the divergence-free velocity kernel,
+respectively, we consider the cycles
+\begin{equation}
+\begin{aligned}
+  \pi_{\mathrm{comp}}
+    &=(\mathcal L^t,\mathcal B,\mathcal L^t,\mathcal B_0,
+       \mathcal L^t,\mathcal D),\\
+  \pi_{\mathrm{div}}
+    &=(\mathcal L^t,\mathcal B,\mathcal L^t,\mathcal B_0).
+\end{aligned}
+\label{eq:ns_greedy_cycles}
+\end{equation}
+In both cases, every other entry corresponds to the momentum
+equation. For the componentwise kernel, we include the divergence
+constraint once per cycle of length six. For the divergence-free
+kernel, $\mathcal D s_k=0$ on $\Omega_T$ by construction, so we
+omit $\mathcal D$ from $\mathcal C$.
+
+At iteration $k$, the algorithm proposes the class
+$\pi_{(k\bmod m)+1}$. If its maximum residual exceeds the
+tolerance $\varepsilon_{\mathrm G}$, the class is accepted.
+Otherwise, we scan the remaining entries of the cycle in order
+and pick the first class whose maximum residual exceeds
+$\varepsilon_{\mathrm G}$. Once the class has been fixed, we
+apply \eqref{eq:ns_greedy_discrete} restricted to this class and
+impose all components of the corresponding condition at the
+selected point.
+
+We then update $s_{k+1}$ by solving \eqref{eq:ns_nlor} on all
+selected points. As long as no momentum point has been selected,
+this amounts to generalized interpolation. Otherwise, we apply
+Algorithm~\ref{alg:gn_recovery} to the reduced problem \eqref{eq:ns_reduced_recovery}. The algorithm terminates once the
+maximum residual of every class is at most $\varepsilon_{\mathrm G}$
+or the prescribed number of selections $k_{\max}$ is reached.
+Note that a point selected for both the momentum equation and the
+divergence constraint counts twice. In this case, we omit
+$\lambda_{\mathcal G,j}^{(d,d)}$ as described in
+Section~\ref{subsec:ns_collocation}.
+
+\begin{remark}[Stokes and Burgers equations]
+The cyclic $f$-greedy algorithm carries over to the other two
+model problems by omitting the classes that do not occur in the
+respective problem. For the stationary Stokes equations, we omit
+the initial condition $\mathcal B_0$ and replace $\mathcal L^t$
+by the spatial Stokes operator $\mathcal L$. For the divergence-free
+kernel, we additionally omit $\mathcal D$. In both cases, the
+update of $s_{k+1}$ amounts to generalized interpolation.
+For the one-dimensional Burgers equation, we omit $\mathcal D$
+and use the cycle $\pi_{\mathrm{div}}$ with the momentum residual
+replaced by the scalar Burgers residual. We retain the boundary and initial
+conditions and update the approximation by nonlinear optimal recovery.
+\end{remark}
 \newpage
 \printbibliography
 \end{document}
