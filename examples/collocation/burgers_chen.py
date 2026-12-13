@@ -29,7 +29,7 @@ The recovery itself is that of burgers_1d.py (functionals L^t = d_t - nu d_xx at
 X_{L^t}, values at X_B and X_{B_0}, convection unknowns u, u_x at X_{L^t}); the
 paper uses delta, d_t, d_x, d_xx with u_t eliminated instead.
 
-Output: two figures per generator in examples/figures, in the layout of burgers_1d.py:
+Output: two figures per generator in examples/collocation/figures, in the layout of burgers_1d.py:
   burgers_chen_comparison_<sampling>_<generator>.png   predicted field with collocation points,
       absolute error of both strategies (one log scale), solutions at the slice times of the
       paper's Figure 3 (d)-(f) vs. Cole--Hopf;
@@ -38,6 +38,8 @@ Output: two figures per generator in examples/figures, in the layout of burgers_
 
 Run with:  python burgers_chen.py
 """
+
+import _paths  # noqa: F401  (examples/common and src on sys.path)
 
 from time import perf_counter
 
@@ -48,6 +50,7 @@ import flow_model
 import flow_plots
 from flow_model import grids, NavierStokesRecovery
 from burgers_reference import cole_hopf, check_reference
+from flow_problems import BurgersSine
 
 # ============================== settings =================================
 nu = 0.02                # viscosity (paper: 0.02)
@@ -81,7 +84,7 @@ N_pred_x = 401           # plotting grid in x
 N_pred_t = 101           # plotting grid in t (contains the slice times)
 
 verify_reference = True  # check the Cole--Hopf reference against an independent solver
-save_figures = True      # save the figures to examples/figures
+save_figures = True      # save the figures to examples/collocation/figures
 # =========================================================================
 
 domain = dict(t_min=0.0, t_max=1.0, x_min=-1.0, x_max=1.0)
@@ -105,18 +108,8 @@ def collocation_points():
                                          domain["t_max"], t_min=domain["t_min"])
     if sampling != "random":
         raise ValueError("sampling must be 'uniform' or 'random'.")
-    rng = np.random.default_rng(seed)
-    (t0, t1), (x0, x1) = (domain["t_min"], domain["t_max"]), (domain["x_min"], domain["x_max"])
-    # (0, 1] instead of [0, 1): no interior point on the initial line t = 0.
-    X_L = np.column_stack([t1 - rng.uniform(0.0, t1 - t0, M_interior), rng.uniform(x0, x1, M_interior)])
-    # Arc length on the boundary: [0, x1 - x0) bottom, then the left and the right side.
-    s = rng.uniform(0.0, (x1 - x0) + 2 * (t1 - t0), M_boundary)
-    bottom = s < x1 - x0
-    X_B0 = np.column_stack([np.full(bottom.sum(), t0), x0 + s[bottom]])
-    s = s[~bottom] - (x1 - x0)
-    left = s < t1 - t0
-    X_B = np.column_stack([t0 + np.where(left, s, s - (t1 - t0)), np.where(left, x0, x1)])
-    return X_L, X_B, X_B0
+    # Definition in examples/flow_problems.py.
+    return BurgersSine().random_points(M_interior, M_boundary, seed)
 
 
 def build_problem(generator):

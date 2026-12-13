@@ -27,12 +27,15 @@ Run with:  python burgers_1d.py
 See burgers_gn_comparison.py for the comparison of the strategies over nu.
 """
 
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 import numpy as np
 
 import flow_model
 import flow_plots
-from flow_model import grids, NavierStokesRecovery
-from burgers_reference import cole_hopf, check_reference
+from flow_model import grids, NavierStokesRecovery  # noqa: F401
+from burgers_reference import check_reference
+from flow_problems import BurgersSine
 
 # ============================== settings =================================
 nu = 0.1                 # viscosity (> 0)
@@ -60,31 +63,19 @@ N_pred_x = 201           # prediction-grid resolution in x (plots and video)
 N_pred_t = 101           # prediction-grid resolution in t (= number of video frames)
 
 verify_reference = True  # check the Cole--Hopf reference against an independent solver
-save_figures = True      # save the figures to examples/figures
-make_video = True        # write a video of the solution over time to examples/figures
+save_figures = True      # save the figures to examples/collocation/figures
+make_video = True        # write a video of the solution over time to examples/collocation/figures
 # =========================================================================
 
-domain = dict(t_min=0.0, t_max=1.0, x_min=-1.0, x_max=1.0)
-
-
-def u0_func(X):
-    return -np.sin(np.pi * X[:, 1:2])
-
-
-def zero(X):
-    return np.zeros((len(X), 1))
-
-
-def reference(t_pred, x_pred, nu):
-    """Cole--Hopf solution for viscosity nu on the grid (t_pred, x_pred), array [it, ix]."""
-    T, X = np.meshgrid(t_pred, x_pred, indexing="ij")
-    return cole_hopf(T, X, nu)
+# Problem definition (examples/flow_problems.py).
+problem = BurgersSine()
+domain = problem.domain
+u0_func, zero, reference = problem.u0_func, problem.zero, problem.reference
 
 
 def collocation_points():
     """X_{L^t}, X_B and X_{B_0} with rows (t, x)."""
-    return grids.space_time_cylinder([domain["x_min"]], [domain["x_max"]], n_space, n_time,
-                                     domain["t_max"], t_min=domain["t_min"])
+    return problem.collocation_points(n_space, n_time)
 
 
 def build_problem(nu, generator):

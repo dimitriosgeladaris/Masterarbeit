@@ -6,6 +6,8 @@ In ``optimal_recovery.gauss_newton`` only mode 'armijo' can stop with 'converged
 'full' stops only when ||Delta|| <= tol (1 + ||z~||). In the default experiments the
 Armijo runs with the Matern generator accept alpha = 1 in every step, so their iterates
 coincide with the full-step iterates and the smaller iteration counts of Armijo come
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 from this extra stopping test alone.
 
 This script separates the two effects. ``gauss_newton_merit_stop`` is a copy of
@@ -19,7 +21,7 @@ This script separates the two effects. ``gauss_newton_merit_stop`` is a copy of
 all from z~^(0) = 0, on the problems of burgers_1d.py / burgers_gn_comparison.py,
 burgers_chen.py (uniform and random points) and navier_stokes_2d_taylor_green.py,
 with the settings of those scripts. The table is printed and written to
-examples/figures/gn_merit_stop_comparison.md.
+examples/collocation/figures/gn_merit_stop_comparison.md.
 
 Run with:  python gn_merit_stop_comparison.py      (several minutes)
 """
@@ -29,7 +31,7 @@ from time import perf_counter
 
 import numpy as np
 
-import flow_model  # noqa: F401  (puts ../src on sys.path)
+import flow_model  # noqa: F401
 import burgers_1d
 import burgers_chen
 import navier_stokes_2d_taylor_green as tg
@@ -45,7 +47,7 @@ burgers_max_iter = 500                              # as in burgers_gn_compariso
 chen_samplings = ["uniform", "random"]
 tg_kernels = ["diagonal", "divfree"]
 merit_rtol = 1e-12                                  # default of optimal_recovery.gauss_newton
-write_table = True                                  # write examples/figures/gn_merit_stop_comparison.md
+write_table = True                                  # write examples/collocation/figures/gn_merit_stop_comparison.md
 # =========================================================================
 
 TABLE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures",

@@ -57,7 +57,7 @@ Dimitrios Geladaris 12/2026
 import numpy as np
 
 import kernels
-from optimal_recovery import FunctionalGroup, SPDSolver, assemble_gram, evaluate_expansion
+from optimal_recovery import FunctionalGroup, SPDSolver, assemble_gram, evaluate_expansion, setup_groups
 
 
 def _values(func, X, d):
@@ -184,11 +184,20 @@ class StokesCollocation(KernelExpansionModel):
                 parts.append(np.zeros(len(g.points)))
         return np.concatenate(parts)
 
-    def fit(self):
-        """Solve K_Lambda alpha = b_lambda (eq. stokes_generalized_system, Theorem gi_minimum)."""
-        self.K = assemble_gram(self.kernel, self.groups)
+    def fit(self, gram=None, solver=None):
+        """Solve K_Lambda alpha = b_lambda (eq. stokes_generalized_system, Theorem gi_minimum).
+
+        By default K_Lambda is assembled and factorized here. The greedy methods pass the
+        Gram matrix (``gram``, in the order of ``self.groups``) and/or an existing
+        factorization (``solver``, e.g. optimal_recovery.FactorSolver) instead.
+        """
+        if gram is None:
+            self.K = assemble_gram(self.kernel, self.groups)
+        else:
+            setup_groups(self.kernel, self.groups)      # offsets and sizes of the groups
+            self.K = gram
         self.b = self.data_vector()
-        self.solver = SPDSolver(self.K, nugget=self.nugget)
+        self.solver = SPDSolver(self.K, nugget=self.nugget) if solver is None else solver
         self.coeffs = self.solver.solve(self.b)
         return self
 

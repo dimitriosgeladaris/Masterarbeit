@@ -25,6 +25,8 @@ The solution is stationary, so this example has no video.
 Run with:  python stokes_2d.py
 """
 
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 from time import time
 
 import numpy as np
@@ -32,6 +34,7 @@ import numpy as np
 import flow_model
 import flow_plots
 from flow_model import grids, StokesCollocation
+from flow_problems import StokesPolynomial
 
 # ============================== settings =================================
 velocity_kernel = "both"   # "diagonal" (W = varphi_u I_2), "divfree" (W = Phi_div) or "both"
@@ -45,32 +48,19 @@ n = 11                   # grid points per axis (interior points X_L: (n-2)^2)
 N_eval = 40              # evaluation-grid resolution for the errors
 N_pred = 101             # prediction-grid resolution for the plots
 
-save_figures = True      # save the figures to examples/figures
+save_figures = True      # save the figures to examples/collocation/figures
 # =========================================================================
 
-nu = 1.0 # viscosity
-domain = dict(x_min=0.0, x_max=1.0, y_min=0.0, y_max=1.0)
-
-
-def u_exact(X):
-    x, y = X[:, 0], X[:, 1]
-    return np.column_stack([20 * x * y ** 3, 5 * x ** 4 - 5 * y ** 4])
-
-
-def p_exact(X):
-    x, y = X[:, 0], X[:, 1]
-    return 60 * x ** 2 * y - 20 * y ** 3
-
-
-def f_func(X):
-    return np.zeros((len(X), 2))
+# Problem definition (examples/flow_problems.py).
+problem = StokesPolynomial()
+nu = problem.nu          # viscosity
+domain = problem.domain
+u_exact, p_exact, f_func = problem.u_exact, problem.p_exact, problem.f_func
 
 
 def collocation_points():
     """Interior points X_L and boundary points X_B of the n x n grid."""
-    lows = [domain["x_min"], domain["y_min"]]
-    highs = [domain["x_max"], domain["y_max"]]
-    return grids.box_interior_grid(lows, highs, n), grids.box_boundary_grid(lows, highs, n)
+    return problem.collocation_points(n)
 
 
 def solve(kernel_name, generator, X_L, X_B):

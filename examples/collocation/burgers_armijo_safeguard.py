@@ -19,6 +19,8 @@ iteration and the solutions at three times.
 Run with:  python burgers_armijo_safeguard.py
 """
 
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 import matplotlib.pyplot as plt
 import numpy as np
 

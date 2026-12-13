@@ -24,9 +24,9 @@ from time import time
 
 import numpy as np
 
-# Make the core package in ../src importable from any example script.
+# Make the core package in ../../src importable (examples/common -> repository root -> src).
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SRC = os.path.join(os.path.dirname(_HERE), "src")
+_SRC = os.path.join(os.path.dirname(os.path.dirname(_HERE)), "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 

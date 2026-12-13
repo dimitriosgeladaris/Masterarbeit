@@ -7,7 +7,7 @@ s_M = (s_{u,M}, s_{p,M}) is the recovered velocity and pressure, s^0_{p,M} the
 pressure with its spatial mean removed, u and p the exact solution.
 
 Every plot function returns its figure. ``finish`` saves it to ``FIG_DIR``
-(``examples/figures``) and shows it; ``save_video`` writes an MP4 (or a GIF if
+(``examples/collocation/figures``) and shows it; ``save_video`` writes an MP4 (or a GIF if
 ffmpeg is not installed) to the same folder.
 """
 
@@ -18,7 +18,8 @@ import numpy as np
 from matplotlib.animation import FuncAnimation, FFMpegWriter, PillowWriter
 from matplotlib.colors import LogNorm
 
-FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
+# Figures of the full-collocation examples (examples/collocation/figures).
+FIG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "collocation", "figures")
 
 KERNEL_LABEL = {"diagonal": r"$W = \varphi_u\, I_d$", "divfree": r"$W = \Phi_{\mathrm{div}}$"}
 KERNEL_COLOR = {"diagonal": "C0", "divfree": "C1"}

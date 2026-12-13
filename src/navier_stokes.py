@@ -43,8 +43,8 @@ blocks of K_Lambda (eqs. ns_linearized_cross_blocks, ns_linearized_momentum_bloc
 the rows and columns of the linearized momentum functionals mu depend on the iterate.
 
 Burgers. With d = 1, no pressure and no divergence constraint, the same class solves the
-viscous Burgers equation d_t u + u d_s u - nu d_s^2 u = f (Remark "Stokes and Burgers
-equations" in the experiments): Lambda = (Lambda_Lt, Lambda_B, Lambda_B0 | Lambda_U, Lambda_G).
+viscous Burgers equation d_t u + u d_s u - nu d_s^2 u = f (Remark "Stokes and Burgers"
+in the experiments): Lambda = (Lambda_Lt, Lambda_B, Lambda_B0 | Lambda_U, Lambda_G).
 
 Structure
 ---------
@@ -188,11 +188,15 @@ class NavierStokesRecovery(ReducedRecoveryProblem, KernelExpansionModel):
         self.R = sp.csr_matrix((vals, (rows, cols)), shape=(NL * d * d, self.nG))
 
     # -------------------------------------------------- 2. assembly
-    def assemble(self):
+    def assemble(self, gram=None, solver=None):
         """Assemble K_Lambda once, its Cholesky factor and the target vector r
-        (eq. ns_constraint_map). K_Lambda does not change during the iteration."""
-        self.K = assemble_gram(self.kernel, self.groups)
-        self.K_solver = SPDSolver(self.K, nugget=self.nugget)
+        (eq. ns_constraint_map). K_Lambda does not change during the iteration.
+
+        The greedy methods pass K_Lambda (``gram``, in the order of ``self.groups``) and/or an
+        existing factorization (``solver``, e.g. optimal_recovery.FactorSolver) instead.
+        """
+        self.K = assemble_gram(self.kernel, self.groups) if gram is None else gram
+        self.K_solver = SPDSolver(self.K, nugget=self.nugget) if solver is None else solver
         d = self.d
         parts = [_values(self.f_func, self.g["Lt"].points, d).ravel(),
                  _values(self.g_func, self.g["B"].points, d).ravel(),
@@ -293,6 +297,20 @@ class NavierStokesRecovery(ReducedRecoveryProblem, KernelExpansionModel):
         self.result = gauss_newton(self, zt0=zt0, mode=mode, **options)
         self.coeffs = self.result.coeffs
         return self.result
+
+    def free_values(self, field):
+        """Lambda~(v): the retained free functionals (z_U, z_G) of a field v, in the order of z~.
+
+        ``field`` is any object with velocity(X) and gradient(X) (e.g. a fitted model of other
+        point sets). The greedy methods use Lambda~_k(s_{k-1}) as the Gauss--Newton initial
+        guess (Section subsec:ns_cyclic_greedy). Omitted (d, d) entries are not part of z~.
+        """
+        if self.NL == 0:
+            return np.zeros(0)
+        XL = self.g["U"].points
+        U = np.asarray(field.velocity(XL), float).reshape(self.NL, self.d)
+        G = np.asarray(field.gradient(XL), float).reshape(self.NL, self.d * self.d)
+        return np.concatenate([U.ravel(), G[self.grad_mask]])
 
     def first_linear_solve(self):
         """Data z~_GN of the first Gauss--Newton solve from z~ = 0 (for verification).

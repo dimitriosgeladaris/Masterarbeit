@@ -1,4 +1,4 @@
-"""Smoke test for the Chen et al. Burgers comparison (examples/burgers_chen.py) on a reduced
+"""Smoke test for the Chen et al. Burgers comparison (examples/collocation/burgers_chen.py) on a reduced
 configuration, for both radial generators of the thesis."""
 
 import numpy as np

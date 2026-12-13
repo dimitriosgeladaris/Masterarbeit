@@ -19,6 +19,8 @@ Armijo, while Armijo converges.
 Run with:  python burgers_full_step_failure.py
 """
 
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 from time import perf_counter
 
 import numpy as np

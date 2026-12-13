@@ -43,21 +43,30 @@ Every example runs both generators (setting `generators`, shape parameters per g
 │   │                         its Matérn generator of order (d+7)/2 (DifferentialMaternProfile),
 │   │                         evaluation functionals A = Delta u, Q = grad p
 │   ├── stokes.py             StokesCollocation (stationary and unsteady Stokes)
-│   └── navier_stokes.py      NavierStokesRecovery (Navier–Stokes, and Burgers for d = 1)
-├── examples/                 one runnable file per experiment
-│   ├── stokes_2d.py
-│   ├── navier_stokes_2d_taylor_green.py
-│   ├── burgers_1d.py
-│   ├── burgers_gn_comparison.py
-│   ├── burgers_chen.py       Burgers setting of Chen et al. (2021), full steps vs. Armijo
-│   ├── stokes_kernel_comparison.py  Phi_diff vs. Phi_div vs. phi I on Wendland's Stokes problem
-│   ├── gn_merit_stop_comparison.py  full steps with the merit-based stop vs. Armijo (all problems)
-│   ├── burgers_full_step_failure.py scan for Burgers cases where full steps fail
-│   ├── burgers_armijo_safeguard.py  Burgers case where full steps cycle and Armijo converges
-│   ├── burgers_reference.py  Cole–Hopf reference + accuracy check
-│   ├── flow_model.py         shared driver (kernels, Gauss–Newton runs, error measures)
-│   ├── flow_plots.py         figures and videos
-│   └── figures/              output of the examples
+│   ├── navier_stokes.py      NavierStokesRecovery (Navier–Stokes, and Burgers for d = 1)
+│   ├── greedy.py             cyclic f-greedy / geometric greedy with incremental Cholesky updates
+│   ├── error_measures.py     test set, Err_u / Err_p / Err_div, training residuals Res_A, Res
+│   ├── shape_parameters.py   KernelSpec (kernel set by hand or shape-parameter search by Res)
+│   ├── stokes_greedy.py      greedy conditions and recovery for Stokes
+│   └── navier_stokes_greedy.py  greedy conditions and recovery for Navier–Stokes and Burgers
+├── examples/
+│   ├── common/               shared by the full-collocation and greedy experiments
+│   │   ├── flow_problems.py  problem definitions (domains, data, exact/reference solutions, grids)
+│   │   ├── burgers_reference.py  Cole–Hopf reference + accuracy check
+│   │   ├── flow_model.py     shared driver (kernels, Gauss–Newton runs, error measures)
+│   │   └── flow_plots.py     figures and videos
+│   ├── collocation/          full collocation: one runnable file per experiment
+│   │   ├── stokes_2d.py
+│   │   ├── navier_stokes_2d_taylor_green.py
+│   │   ├── burgers_1d.py
+│   │   ├── burgers_gn_comparison.py
+│   │   ├── burgers_chen.py   Burgers setting of Chen et al. (2021), full steps vs. Armijo
+│   │   ├── stokes_kernel_comparison.py  Phi_diff vs. Phi_div vs. phi I on Wendland's Stokes problem
+│   │   ├── gn_merit_stop_comparison.py  full steps with the merit-based stop vs. Armijo (all problems)
+│   │   ├── burgers_full_step_failure.py scan for Burgers cases where full steps fail
+│   │   ├── burgers_armijo_safeguard.py  Burgers case where full steps cycle and Armijo converges
+│   │   └── figures/          output of the full-collocation experiments
+│   └── greedy/               greedy experiments (cyclic f-greedy, geometric greedy); see README.md there
 └── tests/                    pytest suite (kernels vs. sympy and thesis formulas, solvers, examples)
 ```
 
@@ -101,11 +110,11 @@ velocity kernels.
 
 ```bash
 python -m pytest tests -q                         # ~3 min
-cd examples
+cd examples/collocation
 python stokes_2d.py                               # both velocity kernels
 python burgers_1d.py                              # nu = 0.1, full steps and Armijo
 python navier_stokes_2d_taylor_green.py           # both kernels x both strategies
-python burgers_reference.py                       # reference accuracy check only
+python ../common/burgers_reference.py             # reference accuracy check only
 python burgers_gn_comparison.py                   # Gauss–Newton strategies over nu (~2 min)
 python stokes_kernel_comparison.py                # Phi_diff / Phi_div / phi I (~3 min)
 python burgers_chen.py                            # Chen et al. setting (several minutes)
@@ -120,7 +129,7 @@ iterate) is still implemented but switched off in every script.
 
 Each file starts with a settings block (kernel, shape
 parameters, point counts, Gauss–Newton strategies, ...); edit it and rerun.
-Figures are shown and saved to `examples/figures/` (`save_figures = False` to only
+Figures are shown and saved to `examples/collocation/figures/` (`save_figures = False` to only
 show them). With `make_video = True` (default) the time-dependent examples also write
 an MP4 video of the solution (GIF if ffmpeg is not installed). Plot labels use the
 thesis notation: `s_M = (s_{u,M}, s_{p,M})` is the recovered velocity and pressure,

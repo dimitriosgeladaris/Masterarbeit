@@ -3549,19 +3549,28 @@ $p(\lambda(s_{z^{\mathrm{out}}}))=r$ by construction.
 \subsection{The $f$-greedy Algorithm}
 \label{subsec:f_greedy}
 
-The solution of the optimal recovery problem \eqref{eq:nlor}
-requires the construction and factorization of the generalized
-Gram matrix $\mathbf K_\lambda\in\R^{M\times M}$.
-For large $M$, this becomes computationally demanding and the
-associated kernel matrices are typically ill-conditioned.
+When all candidate functionals are used for collocation, solving
+\eqref{eq:nlor} requires the assembly and factorization of the
+generalized Gram matrix $\mathbf K_\lambda\in\R^{M\times M}$.
+In the nonlinear case, Algorithm~\ref{alg:gn_recovery} computes
+this factorization once, but each Gauss--Newton iteration
+requires the assembly and solution of a linearized system of
+size $n\times n$. Moreover, each Armijo trial step requires a
+forward substitution of size $M$ (see Remark~\ref{rem:armijo}).
+Full collocation can therefore become expensive when the number
+of functionals or constraints is large.
 
-To address these issues, we employ a residual-based greedy strategy
-as in \cite[Section~5]{ehring2025recoveryoptimalcontrolvalue}
-and \cite[Section~7]{bacchetta2026symmetric}.
-We consider a sufficiently fine, finite set of candidate points
-$\Omega_G\subset\overline\Omega$ and aim to select a much smaller
-subset $X_k\subset\Omega_G$ on which optimal recovery already
-yields a good approximation of the target function.
+To reduce the size of these systems, we employ a residual-based
+greedy strategy as in
+\cite[Section~5]{ehring2025recoveryoptimalcontrolvalue} and
+\cite[Section~7]{bacchetta2026symmetric}.
+Given a sufficiently fine, finite set of candidate points
+$\Omega_G\subset\overline\Omega$, we successively select
+collocation points according to the current residual.
+At step $k$, only the functionals and constraints associated
+with the selected points $X_k\subset\Omega_G$ enter the
+recovery problem. The remaining candidates are used to evaluate
+the residual and select the next point.
 
 To this end, we assume that each candidate $x\in\Omega_G$ carries
 functionals $\lambda_x\in(\mathcal H_K(\Omega)')^{M_x}$, a constraint
@@ -6418,158 +6427,365 @@ After solving \eqref{eq:ns_linearized_system}, \eqref{eq:gn_datavector} gives th
 \]
 The next iterate $\tilde z^{\mathrm{new}}=\tilde z^{\mathrm{old}}+\alpha\,\Delta\tilde z$ is obtained from the Armijo backtracking \eqref{eq:armijo}, i.e.\ Algorithm~\ref{alg:gn_recovery} with $\tilde p=\tilde{\mathcal P}$. At termination, the feasible interpolant is recovered by solving $\mathbf K_\Lambda a=\varrho(\tilde z^{\mathrm{out}})$.
 
+
+
 \newpage
 \section{Numerical Experiments}
-\subsection{A cyclic $f$-greedy algorithm}
+\subsection{Details on the implementation}
+\subsubsection{A cyclic $f$-greedy algorithm}
 \label{subsec:ns_cyclic_greedy}
+In the following, we introduce a cyclic $f$-greedy functional selection algorithm to approximate the Navier--Stokes equations. While the block representation of the generalized Gram matrix
+derived in Section \ref{sec:navier_stokes} serves to illustrate the collocation framework and
+identify the required combinations of functionals, we employ
+the $f$-greedy algorithm for the computational reasons discussed
+in Section~\ref{subsec:f_greedy}, as the PDE data is easily available.
 
-The $f$-greedy selection rule of Section~\ref{subsec:f_greedy}
-maximises the pointwise residual over all remaining candidate
-points at each iteration $k$. In the collocation setting of
-Section~\ref{subsec:ns_collocation}, we distinguish between four
-classes of collocation conditions, i.e., the momentum equation,
-the boundary and initial conditions and the divergence constraint.
-For each class $C\in\mathcal C:=\{\mathcal L^t,\mathcal B,
-\mathcal B_0,\mathcal D\}$, we choose a fixed set of candidate
-points according to
-\[
-  \Omega_{G,\mathcal L^t},\,\Omega_{G,\mathcal D}\subset\Omega_T,
-  \qquad \Omega_{G,\mathcal B}\subset\Sigma_T,
-  \qquad \Omega_{G,\mathcal B_0}\subset\{0\}\times\overline\Omega.
-\]
-Denoting by $X_{C,k}$ the points already selected from class $C$
-and by $\eta_{s_k}^C$ the corresponding residual \eqref{eq:f_greedy_residual}, the selection rule
-\eqref{eq:f_greedy_rule} takes the form
+
+We use the pointwise residual of each collocation condition to select new points.
+For $v=(u,p)^\top\in\mathcal H_K(\overline{\Omega_T})$, define
 \begin{equation}
-  (t_{k+1},x_{k+1},C_{k+1})\in
-  \argmax_{\substack{C\in\mathcal C\\
-                     (t,x)\in\Omega_{G,C}\setminus X_{C,k}}}
-  \eta_{s_k}^C(t,x).
-  \label{eq:ns_greedy_discrete}
+\label{eq:ns_greedy_residuals}
+\begin{aligned}
+  \mathcal R_{\mathcal L^t}[v](t,x)
+    &:=\bigl\|(\mathcal L^t v)(t,x)+\mathcal Q(v)(t,x)-f(t,x)\bigr\|_2,
+      &&(t,x)\in\Omega_T,\\
+  \mathcal R_{\mathcal B}[v](t,x)
+    &:=\|u(t,x)-g(t,x)\|_2,
+      &&(t,x)\in\Sigma_T,\\
+  \mathcal R_{\mathcal B_0}[v](0,x)
+    &:=\|u(0,x)-u_0(x)\|_2,
+      &&x\in\overline\Omega,\\
+  \mathcal R_{\mathcal D}[v](t,x)
+    &:=|(\mathcal Dv)(t,x)|,
+      &&(t,x)\in\Omega_T .
+\end{aligned}
 \end{equation}
+These are the indicators of \eqref{eq:f_greedy_residual} for the
+four blocks of the constraint map $\mathcal P$ in
+\eqref{eq:ns_constraint_map}. In particular,
+$\mathcal R_{\mathcal L^t}$ measures the residual of the full
+momentum equation, including convection.
 
-The difficulty with simply selecting according to
-\eqref{eq:ns_greedy_discrete} is that a large interior residual
-may prevent the selection of boundary or initial points for
-several iterations. On the other hand, we expect to require more
-momentum points than boundary or initial points due to the higher
-dimension of $\Omega_T$. We therefore make the class selection
-cyclic and keep the point selection within each class greedy.
-A similar strategy is used in
-\cite[Section~8, Fig.~1]{bacchetta2026symmetric} for a stationary
-nonlinear heat equation, where a boundary point is selected in
-every fourth iteration. Algorithm~\ref{alg:ns_cyclic_greedy}
-summarises our procedure.
+For each class indexed by $\mathcal A\in
+\{\mathcal L^t,\mathcal B,\mathcal B_0,\mathcal D\}$,
+let $\Omega_{G,\mathcal A}$ be a finite set of candidate points in the
+corresponding domain in \eqref{eq:ns_greedy_residuals}, using
+$(0,x)$ for initial points. After $k$ selections, the sets
+$X_{\mathcal A,k}\subseteq\Omega_{G,\mathcal A}$ are the collocation point sets
+of Section~\ref{subsec:ns_collocation} at that step. They determine
+the ordered families of scalar linear functionals in
+\eqref{eq:ns_functional_family} as shown below.
+\[
+\begin{array}{lll}
+  \text{Condition} & \text{Selected points} & \text{Functional families}\\
+  \hline
+  \text{Momentum} & X_{\mathcal L^t,k}
+    & \Lambda_{\mathcal L^t},\ \Lambda_{\mathcal U},\ \Lambda_{\mathcal G}\\
+  \text{Boundary} & X_{\mathcal B,k} & \Lambda_{\mathcal B}\\
+  \text{Initial}  & X_{\mathcal B_0,k} & \Lambda_{\mathcal B_0}\\
+  \text{Divergence} & X_{\mathcal D,k} & \Lambda_{\mathcal D}
+\end{array}
+\]
+Note that the three momentum families are associated with the same set $X_{\mathcal L^t,k}$ and for the componentwise kernel, a point may belong to both
+$X_{\mathcal L^t,k}$ and $X_{\mathcal D,k}$. Such a point counts
+as two selections. We then omit the $(d,d)$ gradient functional
+and recover its value by \eqref{eq:ns_omitted_gradient}.
+At candidates outside $X_{\mathcal D,k}$, we use the full velocity
+gradient to evaluate the momentum residual. For the divergence-free
+kernel, $\mathcal R_{\mathcal D}$ vanishes identically. We therefore
+set $X_{\mathcal D,k}=\emptyset$ and omit the $(d,d)$ gradient
+functional at every momentum point.
+
+Let $s_k$ denote the approximation on the selected point sets.
+Choosing the largest residual over all candidate sets at each step
+gives us little control over the number of functionals selected for each
+condition. Therefore, we
+choose the condition cyclically and apply the $f$-greedy rule
+\eqref{eq:f_greedy_rule} within the corresponding candidate set to take every functional family into account.
+
+Both the momentum equation and the divergence constraint are posed
+on the $(d+1)$-dimensional domain $\Omega_T$, whereas the boundary
+and initial conditions are prescribed on $d$-dimensional sets.
+We therefore give each interior condition two entries per cycle
+and the boundary and initial conditions one entry each. For the
+componentwise and the divergence-free velocity kernel, respectively,
+we choose
+\begin{equation}
+\label{eq:ns_greedy_cycles}
+\begin{aligned}
+  \pi_{\mathrm{comp}}
+    &=(\mathcal L^t,\mathcal D,\mathcal B,
+       \mathcal L^t,\mathcal D,\mathcal B_0),\\
+  \pi_{\mathrm{df}}
+    &=(\mathcal L^t,\mathcal B,\mathcal L^t,\mathcal B_0).
+\end{aligned}
+\end{equation}
+For a cycle entry $\mathcal A$, we select
+\begin{equation}
+\label{eq:ns_greedy_discrete}
+  (t^*,x^*)\in
+  \argmax_{(t,x)\in\Omega_{G,\mathcal A}\setminus X_{\mathcal A,k}}
+       \mathcal R_{\mathcal A}[s_k](t,x).
+\end{equation}
+We skip an entry if this set is empty or the maximum
+residual is at most $\epsilon_{\mathrm G}$. Thus, the actual
+number of selections for each condition may vary from cycle to
+cycle. The procedure is shown in Algorithm \ref{alg:ns_cyclic_greedy}.
 
 \begin{algorithm}[H]
 \caption{Cyclic $f$-greedy selection for the Navier--Stokes equations}
 \label{alg:ns_cyclic_greedy}
 \begin{algorithmic}[1]
-\Require Candidate sets $(\Omega_{G,C})_{C\in\mathcal C}$,
-         cycle $\pi=(\pi_1,\ldots,\pi_m)$, tolerance
-         $\varepsilon_{\mathrm G}$ and maximum number of selections $k_{\max}$
-\State $X_{C,0}\gets\emptyset$ for all $C\in\mathcal C$,
-       \quad $s_0\gets 0$, \quad $k\gets 0$
-\While{$k<k_{\max}$}
-  \State $j\gets (k\bmod m)+1$ \Comment{position in the cycle}
-  \State $C\gets\pi_j$ \Comment{proposed class}
-  \If{$R_{C,k}\leq\varepsilon_{\mathrm G}$}
-    \State Scan the remaining cycle entries in cyclic order
-    \State Set $C$ to the first class with $R_{C,k}>\varepsilon_{\mathrm G}$
-    \State \textbf{if} no such class exists \textbf{then break}
+\Statex \textbf{Input:} Cycle $\pi=(\pi_1,\ldots,\pi_m)$ from
+  \eqref{eq:ns_greedy_cycles}, candidate grids $\Omega_{G,\mathcal A}$,
+  tolerance $\epsilon_{\mathrm G}$, maximum expansion size $M_{\max}$.
+\Statex \textbf{Output:} Approximation $s$.
+\State $X_{\mathcal A,0}\gets\emptyset$ for each
+  $\mathcal A\in\{\pi_1,\ldots,\pi_m\}$,
+  \quad $s_0\gets 0$, \quad $M_0\gets 0$
+\State $j\gets 1$ \Comment{next entry of the cycle}
+\For{$k=1,2,\ldots$}
+  \If{$M_{k-1}=M_{\max}$}
+    \State \Return $s_{k-1}$
   \EndIf
-  \State $(t_{k+1},x_{k+1})\in
-    \displaystyle\argmax_{(t,x)\in\Omega_{G,C}\setminus X_{C,k}}
-                        \eta_{s_k}^{C}(t,x)$
-    \Comment{$f$-greedy within the class}
-  \State $X_{C,k+1}\gets X_{C,k}\cup\{(t_{k+1},x_{k+1})\}$
-  \State $X_{A,k+1}\gets X_{A,k}$ for all $A\in\mathcal C\setminus\{C\}$
-  \State Update $s_{k+1}$ by optimal recovery on $(X_{A,k+1})_{A\in\mathcal C}$
-  \State $k\gets k+1$
-\EndWhile
-\State \Return selected points $(X_{C,k})_{C\in\mathcal C}$ and approximant $s_k$
+  \State Starting at $j$, scan at most $m$ entries cyclically for the first
+    index $i$ for which some $(t,x)\in\Omega_{G,\pi_i}\setminus X_{\pi_i,k-1}$
+    satisfies $\mathcal R_{\pi_i}[s_{k-1}](t,x)>\epsilon_{\mathrm G}$.
+  \If{no such index exists}
+    \State \Return $s_{k-1}$
+  \EndIf
+  \State $\mathcal A\gets\pi_i$, \quad $j\gets 1+(i\bmod m)$
+    \Comment{resume after the selected entry}
+  \State Choose $\displaystyle (t_k,x_k)\in
+    \argmax_{(t,x)\in\Omega_{G,\mathcal A}\setminus X_{\mathcal A,k-1}}
+    \mathcal R_{\mathcal A}[s_{k-1}](t,x)$.
+    \Comment{$f$-greedy selection}
+  \State Copy the point sets from step $k-1$ and set
+    $X_{\mathcal A,k}\gets X_{\mathcal A,k-1}\cup\{(t_k,x_k)\}$.
+  \State Let $M_k$ be the number of scalar functionals on the updated point sets.
+  \If{$M_k>M_{\max}$}
+    \State \Return $s_{k-1}$
+      \Comment{the proposed selection exceeds the expansion cap}
+  \EndIf
+  \State $s_k\gets\Call{OptimalRecovery}
+    {(X_{\mathcal A,k})_{\mathcal A\in\{\pi_1,\ldots,\pi_m\}}}$
+\EndFor
 \end{algorithmic}
 \end{algorithm}
+Within \textsc{OptimalRecovery}, Algorithm~\ref{alg:gn_recovery} is
+initialized with $\tilde z^{(0)}:=\tilde\Lambda_k(s_{k-1})$, where
+$\tilde\Lambda_k$ denotes the retained velocity and gradient functionals
+at step $k$. For $k=1$, this gives $\tilde z^{(0)}=0$. Whenever the
+initial guess vanishes, the first Gauss--Newton
+linearization reduces to unsteady Stokes collocation on the
+currently selected point sets. If no momentum points have
+been selected yet, the recovery problem is linear. We use $\sigma=10^{-4}$, $\beta=0.5$,
+$\epsilon=10^{-8}$ and $k_{\max}=50$.
+In all numerical experiments below we set the tolerance as
+$\epsilon_\mathrm{G} = 10^{-6}$. Each call to \textsc{OptimalRecovery} in
+Algorithm~\ref{alg:ns_cyclic_greedy} uses the Cholesky factor of
+$\mathbf K_\Lambda$ needed for the Gauss-Newton optimization in Algorithm~\ref{alg:gn_recovery}. When a
+selection appends functionals, the previous Gram matrix is a
+leading principal block in selection order of the enlarged matrix. We can therefore extend
+its Cholesky factor by computing only the new rows on the selected
+columns, one row for each appended scalar functional. Hence, the greedy construction gives a partial Cholesky
+factorization of the generalized Gram matrix. This avoids
+both assembling the matrix on the full candidate grids and
+repeating the factorization from scratch after each selection as explained in
+\cite{haasdonk2025kernelbasedgreedyapproximationparametric,TizianAdaptiveMeshfree}.
 
-Recall that $\mathcal L^t$ denotes the linear part of the momentum
-equation. For the selection of a momentum point, we also have to
-take the convection term $\mathcal Q$ into account. Thus, for
-$s_k=(s_{u,k},s_{p,k})^\top$, the residuals of the four classes
-are given by
-\begin{equation}
-\begin{aligned}
-  \eta_{s_k}^{\mathcal L^t}(t,x)
-    &:=\bigl\|f(t,x)-(\mathcal L^t s_k)(t,x)
-                       -\mathcal Q(s_k)(t,x)\bigr\|_2,\\
-  \eta_{s_k}^{\mathcal B}(t,x)
-    &:=\|g(t,x)-s_{u,k}(t,x)\|_2,\\
-  \eta_{s_k}^{\mathcal B_0}(0,x)
-    &:=\|u_0(x)-s_{u,k}(0,x)\|_2,\\
-  \eta_{s_k}^{\mathcal D}(t,x)
-    &:=|(\mathcal D s_k)(t,x)|.
-\end{aligned}
-\label{eq:ns_greedy_residuals}
-\end{equation}
-We denote the maximum residual of class $C$ by
-\[
-  R_{C,k}:=\max_{(t,x)\in\Omega_{G,C}\setminus X_{C,k}}
-              \eta_{s_k}^{C}(t,x),
-\]
-where we set $R_{C,k}=0$ if all points of this class have already
-been selected.
+For the componentwise kernel, the selected point sets of the momentum
+and divergence conditions may intersect. If a momentum point is
+selected at an existing divergence point, the functionals
+$\Lambda_{\mathcal L^t}$, $\Lambda_{\mathcal U}$ and $\Lambda_{\mathcal G}$
+with $(d,d)\notin\mathcal J_j$ are appended as usual. If, conversely,
+a divergence point is selected at an existing momentum point, we
+replace the $(d,d)$ gradient functional by the divergence functional
+in the same position. Since divergence is the sum of the diagonal
+derivatives, the new factor is obtained by adding the factor rows of
+$(1,1),\ldots,(d-1,d-1)$ at this point to the $(d,d)$ row. These rows
+precede the $(d,d)$ row, so the factor remains lower triangular with
+unchanged diagonal, and all other rows are unaffected. The point is
+then treated as an element of $X_{\mathcal D,k}$ in
+Section~\ref{subsec:ns_nonlinear_recovery}, i.e., $(d,d)\notin\mathcal J_j$
+and the divergence value enters $z_0$ with target zero. Thus, the
+divergence constraint is added while $M_k=M_{k-1}$.
 
-For the componentwise and the divergence-free velocity kernel,
-respectively, we consider the cycles
-\begin{equation}
-\begin{aligned}
-  \pi_{\mathrm{comp}}
-    &=(\mathcal L^t,\mathcal B,\mathcal L^t,\mathcal B_0,
-       \mathcal L^t,\mathcal D),\\
-  \pi_{\mathrm{div}}
-    &=(\mathcal L^t,\mathcal B,\mathcal L^t,\mathcal B_0).
-\end{aligned}
-\label{eq:ns_greedy_cycles}
-\end{equation}
-In both cases, every other entry corresponds to the momentum
-equation. For the componentwise kernel, we include the divergence
-constraint once per cycle of length six. For the divergence-free
-kernel, $\mathcal D s_k=0$ on $\Omega_T$ by construction, so we
-omit $\mathcal D$ from $\mathcal C$.
+The algorithm terminates as soon as one of the following two
+criteria is met. First, if the maximum residual over all remaining
+candidate points across all conditions in the cycle is at most
+$\epsilon_{\mathrm G}$, the algorithm returns the current
+approximation. Second, the prescribed maximum expansion size
+$M_{\max}$ is reached or would be exceeded by the next selection.
+Since a single collocation point may contribute several scalar
+functionals, the final expansion size may be strictly smaller
+than $M_{\max}$.
 
-At iteration $k$, the algorithm proposes the class
-$\pi_{(k\bmod m)+1}$. If its maximum residual exceeds the
-tolerance $\varepsilon_{\mathrm G}$, the class is accepted.
-Otherwise, we scan the remaining entries of the cycle in order
-and pick the first class whose maximum residual exceeds
-$\varepsilon_{\mathrm G}$. Once the class has been fixed, we
-apply \eqref{eq:ns_greedy_discrete} restricted to this class and
-impose all components of the corresponding condition at the
-selected point.
+Additionally, for small values of the kernel shape parameters, the
+generalized Gram matrix $\mathbf K_\Lambda$ may become severely
+ill-conditioned due to the near linear dependence of the kernel
+representers. In this case, the incremental Cholesky update may
+break down numerically. If this occurs, the proposed selection
+is discarded and the algorithm returns the last successfully
+computed approximation.
 
-We then update $s_{k+1}$ by solving \eqref{eq:ns_nlor} on all
-selected points. As long as no momentum point has been selected,
-this amounts to generalized interpolation. Otherwise, we apply
-Algorithm~\ref{alg:gn_recovery} to the reduced problem \eqref{eq:ns_reduced_recovery}. The algorithm terminates once the
-maximum residual of every class is at most $\varepsilon_{\mathrm G}$
-or the prescribed number of selections $k_{\max}$ is reached.
-Note that a point selected for both the momentum equation and the
-divergence constraint counts twice. In this case, we omit
-$\lambda_{\mathcal G,j}^{(d,d)}$ as described in
-Section~\ref{subsec:ns_collocation}.
+\begin{remark}[Stokes and Burgers]
+For the approximation of the Stokes problem of Section \ref{sec:stokes}, we remove the initial condition from the
+cycle, replace $\mathcal L^t$ by $\mathcal L$, and use $\mathcal R_{\mathcal L}[v](x)
+:=\|(\mathcal Lv)(x)-f(x)\|_2$ at interior momentum points.
+The boundary and, for the componentwise kernel, divergence residuals
+are evaluated on their spatial candidate sets. The optimal recovery then corresponds to a linear generalized interpolation problem.
 
-\begin{remark}[Stokes and Burgers equations]
-The cyclic $f$-greedy algorithm carries over to the other two
-model problems by omitting the classes that do not occur in the
-respective problem. For the stationary Stokes equations, we omit
-the initial condition $\mathcal B_0$ and replace $\mathcal L^t$
-by the spatial Stokes operator $\mathcal L$. For the divergence-free
-kernel, we additionally omit $\mathcal D$. In both cases, the
-update of $s_{k+1}$ amounts to generalized interpolation.
-For the one-dimensional Burgers equation, we omit $\mathcal D$
-and use the cycle $\pi_{\mathrm{div}}$ with the momentum residual
-replaced by the scalar Burgers residual. We retain the boundary and initial
-conditions and update the approximation by nonlinear optimal recovery.
+For the one-dimensional Burgers equation, we use the interior,
+boundary, interior, initial order of $\pi_{\mathrm{df}}$ as there is no divergence constraint.
 \end{remark}
+
+As a benchmark for the cyclic $f$-greedy algorithm, we employ the
+geometric greedy algorithm of
+\cite[Section~5]{deMarchi}. It selects collocation
+points independently of the target data by successively placing
+a point where the distance to the previously selected points is
+largest. This allows us to investigate whether selecting points
+according to the residual yields a smaller approximation error
+for a given expansion size.
+
+\begin{definition}[Geometric greedy algorithm]
+\label{def:geometric_greedy}
+Let $D\subset\R^q$ be a nonempty compact set. Set $X_0=\emptyset$,
+choose $x_1\in D$ arbitrarily and set $X_1=\{x_1\}$.
+For $n\geq1$ with $X_n\ne D$, choose
+\begin{equation}
+\label{eq:geometric_greedy}
+  x_{n+1}\in\argmax_{y\in D\setminus X_n}
+    \min_{x\in X_n}\|x-y\|_2,
+  \qquad X_{n+1}:=X_n\cup\{x_{n+1}\}.
+\end{equation}
+\end{definition}
+For more information, such as the decay of the fill distance in this case, see \cite[Section~5]{deMarchi}.
+
+For the geometric greedy algorithm, we use the same candidate grids
+and cycles as for the $f$-greedy algorithm. On the first visit to
+each condition, we select the first point in the corresponding grid
+order. On subsequent visits, we apply \eqref{eq:geometric_greedy}
+on that grid with the previously selected points of the same
+condition, choosing the first maximizer in case of a tie.
+We skip exhausted grids and stop when all grids are exhausted,
+the expansion cap is reached or would be exceeded by the next
+selection, or the Cholesky update fails.
+
+
+For both methods, we prescribe the same upper bound
+$M_{\max}$ and compare the approximation errors as functions of
+$M_k$, since the number of scalar functionals added in one
+selection depends on the condition under consideration.
+
+\subsubsection{Error measures and kernel shape parameters}
+\label{subsubsec:error_measures}
+
+\textcolor{red}{Add to software!}
+We monitor the residual on the candidate grids during point selection
+and evaluate the approximation on a separate test set.
+
+\emph{Residual on the training set.}
+Let $s_k$ be the approximation after $k$ selections and let
+$\pi=(\pi_1,\ldots,\pi_m)$ be the cycle used in the experiment.
+For each condition $\mathcal A$ in the cycle, we compute
+\[
+  \mathrm{Res}_{\mathcal A}(s_k)
+  :=\max_{(t,x)\in\Omega_{G,\mathcal A}}
+       \mathcal R_{\mathcal A}[s_k](t,x),
+  \qquad
+  \mathrm{Res}(s_k)
+  :=\max_{1\leq i\leq m}\mathrm{Res}_{\pi_i}(s_k),
+\]
+where the Navier--Stokes residuals are given in
+\eqref{eq:ns_greedy_residuals}. These maxima include the selected
+points. Algorithm~\ref{alg:ns_cyclic_greedy} checks the tolerance
+$\epsilon_{\mathrm G}$ only on the remaining candidates of each
+condition. For a prescribed expansion cap $M_{\max}$, we choose the
+kernel shape parameters that yield the smallest final value of
+$\mathrm{Res}$. Parameter combinations for which the Cholesky factorization
+breaks down before a prescribed termination criterion is met
+are excluded from the parameter search.
+
+\begin{remark}[Choice of kernels and shape parameters]
+Throughout the numerical experiments, we consider Gaussian and
+Mat\'ern kernels separately. In particular, we use the same
+kernel family for all spatial and temporal factors and exclude
+combinations of different kernel families to limit the
+computational effort of the parameter search. For the Mat\'ern
+kernels, the smoothness parameters are fixed in accordance
+with the regularity requirements of the respective collocation
+functionals.
+
+For the Navier--Stokes kernel \eqref{eq:ns_product_kernel},
+$\varepsilon_u$ and $\varepsilon_p$ denote the spatial shape
+parameters of the velocity and pressure kernels, respectively,
+and $\varepsilon_t$ denotes the shape parameter of the shared
+temporal factor $\psi$. For each kernel family, we therefore
+search a three-dimensional grid of parameter triples
+$(\varepsilon_u,\varepsilon_p,\varepsilon_t)$.
+
+For the stationary Stokes problem and the Burgers equation,
+the search grids are two-dimensional, with parameter pairs
+$(\varepsilon_u,\varepsilon_p)$ and
+$(\varepsilon_u,\varepsilon_t)$, respectively.
+The selected shape parameters are kept fixed throughout
+the corresponding convergence experiments.
+\end{remark}
+
+\emph{Error on the test set.}
+We include $0$ and $T$ in $T_{\mathrm{test}}$ and draw the remaining
+test times uniformly from $(0,T)$. To form $X_{\mathrm{test}}$, we
+draw interior points uniformly from $\Omega$ and add test points on
+$\partial\Omega$. We use the same test set
+\[
+  \Omega_{\mathrm{test}}:=T_{\mathrm{test}}\times X_{\mathrm{test}}
+  \subset [0,T]\times\overline\Omega
+\]
+throughout each comparison and give each test point equal weight.
+For each experiment, we specify the number of spatial points
+$|X_{\mathrm{test}}|$, the number of these points on the boundary
+$|X_{\mathrm{test}}\cap\partial\Omega|$ and, for time-dependent
+problems, the number of test times $|T_{\mathrm{test}}|$.
+For a scalar or vector field $w$, we write
+\[
+  \|w\|_{\mathrm{test}}
+  :=\left(\frac{1}{|\Omega_{\mathrm{test}}|}
+    \sum_{(t,x)\in\Omega_{\mathrm{test}}}\|w(t,x)\|_2^2
+    \right)^{1/2},
+\]
+using the absolute value for scalar fields. Since the pressure is
+determined only up to an additive function of time, we subtract its
+discrete spatial mean over all spatial test points at each test time. For a pressure field $q$, set
+\[
+  q^\circ(t,x):=q(t,x)
+    -\frac{1}{|X_{\mathrm{test}}|}\sum_{y\in X_{\mathrm{test}}}q(t,y).
+\]
+Given a reference solution $(u^*,p^*)$ and the approximation
+$s_k=(s_u,s_p)^\top$, the relative discrete $\ell^2$ errors are
+\[
+  \mathrm{Err}_u(s_k)
+  :=\frac{\|s_u-u^*\|_{\mathrm{test}}}{\|u^*\|_{\mathrm{test}}},
+  \qquad
+  \mathrm{Err}_p(s_k)
+  :=\frac{\|s_p^\circ-(p^*)^\circ\|_{\mathrm{test}}}
+          {\|(p^*)^\circ\|_{\mathrm{test}}}.
+\]
+If a reference norm vanishes, we report the corresponding numerator
+as an absolute error. For the componentwise velocity kernel, we also
+report the absolute divergence error on the test set,
+\[
+  \mathrm{Err}_{\mathrm{div}}(s_k)
+  :=\max_{(t,x)\in\Omega_{\mathrm{test}}}
+       |(\nabla_x\cdot s_u)(t,x)|.
+\]
+For the divergence-free kernel this quantity vanishes in exact
+arithmetic. For the stationary Stokes problem, we omit the time
+variable and subtract the discrete spatial mean of each pressure over $X_{\mathrm{test}}$.
+For the Burgers equation, $\mathrm{Err}_u$ is the relative error
+of the scalar solution.
+
 \newpage
 \printbibliography
 \end{document}

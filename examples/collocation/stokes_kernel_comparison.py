@@ -36,7 +36,7 @@ Gram matrix in double precision) are reported as such. The velocity errors of We
 published Table 5.1 (his C^8 Wendland generator, quad-double precision) are listed for
 reference only.
 
-Outputs in examples/figures/:
+Outputs in examples/collocation/figures/:
     stokes_kernel_comparison_convergence.png  errors and condition vs. h, both generators
     stokes_kernel_comparison_kernels.png      the kernels: profiles, tails, Fourier weights
     stokes_kernel_comparison_error_maps.png   |e_u| and |e_p| maps for one study and h
@@ -47,6 +47,8 @@ Everything kernel-specific lives in src/differential_kernel.py.
 Run with:  python stokes_kernel_comparison.py      (~2 min with 4 workers)
 """
 
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 import os
 from concurrent.futures import ProcessPoolExecutor
 from time import time
@@ -54,7 +56,7 @@ from time import time
 import matplotlib.pyplot as plt
 import numpy as np
 
-import flow_model  # noqa: F401  (puts ../src on sys.path)
+import flow_model  # noqa: F401
 import flow_plots
 import differential_kernel as DK
 import kernels

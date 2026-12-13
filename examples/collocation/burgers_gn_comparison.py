@@ -22,6 +22,8 @@ z~^(0) = 0.
 Run with:  python burgers_gn_comparison.py
 """
 
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 import numpy as np
 
 import burgers_1d
@@ -38,7 +40,7 @@ max_iter = 500           # maximal number of Gauss--Newton iterations k_max
 # grids) are taken from the settings block of burgers_1d.py.
 
 verify_reference = True  # check the Cole--Hopf reference against an independent solver
-save_figures = True      # save the figures to examples/figures
+save_figures = True      # save the figures to examples/collocation/figures
 make_video = True        # write a video of the solutions for all viscosities
 # =========================================================================
 

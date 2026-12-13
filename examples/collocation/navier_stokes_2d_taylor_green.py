@@ -27,13 +27,16 @@ errors use s^0_{p,M} and p^0 (spatial mean removed at every time).
 Run with:  python navier_stokes_2d_taylor_green.py
 """
 
+import _paths  # noqa: F401  (examples/common and src on sys.path)
+
 from time import time
 
 import numpy as np
 
 import flow_model
 import flow_plots
-from flow_model import at_time, grids, NavierStokesRecovery
+from flow_model import at_time, grids, NavierStokesRecovery  # noqa: F401
+from flow_problems import TaylorGreen
 
 # ============================== settings =================================
 velocity_kernel = "both"   # "diagonal" (W = varphi_u I_2), "divfree" (W = Phi_div) or "both"
@@ -59,38 +62,22 @@ N_pred_t = 41            # times of the error curves (= number of video frames)
 plot_times = [0.1, 0.5, 1.0]   # times shown in the solution figure
 t_map = 0.5              # time of the error maps
 
-save_figures = True      # save the figures to examples/figures
-make_video = True        # write a video of the solution over time to examples/figures
+save_figures = True      # save the figures to examples/collocation/figures
+make_video = True        # write a video of the solution over time to examples/collocation/figures
 # =========================================================================
 
-nu = 0.025               # viscosity (2 nu k^2 ~ 2: same decay E(1) ~ 0.14 as nu = 0.1 with one cell)
-n_cells = 2              # vortex cells per axis (n_cells^2 vortices in [0,1]^2)
-k = n_cells * np.pi      # wavenumber; the amplitude decays like exp(-2 nu k^2 t)
-domain = dict(t_min=0.0, t_max=1.0, x_min=0.0, x_max=1.0, y_min=0.0, y_max=1.0)
-
-
-def u_exact(X):
-    t, x, y = X[:, 0], X[:, 1], X[:, 2]
-    E = np.exp(-2 * nu * k ** 2 * t)
-    return np.column_stack([E * np.sin(k * x) * np.cos(k * y),
-                            -E * np.cos(k * x) * np.sin(k * y)])
-
-
-def p_exact(X):
-    t, x, y = X[:, 0], X[:, 1], X[:, 2]
-    E = np.exp(-2 * nu * k ** 2 * t)
-    return E ** 2 * (np.cos(2 * k * x) + np.cos(2 * k * y)) / 4
-
-
-def f_func(X):
-    return np.zeros((len(X), 2))
+# Problem definition (examples/flow_problems.py).
+# nu = 0.025: 2 nu k^2 ~ 2, the same decay E(1) ~ 0.14 as nu = 0.1 with one cell;
+# n_cells^2 vortices in [0,1]^2, wavenumber k = n_cells pi.
+problem = TaylorGreen(nu=0.025, n_cells=2)
+nu, n_cells, k = problem.nu, problem.n_cells, problem.k
+domain = problem.domain
+u_exact, p_exact, f_func = problem.u_exact, problem.p_exact, problem.f_func
 
 
 def collocation_points():
     """X_{L^t}, X_B and X_{B_0} with rows (t, x, y)."""
-    return grids.space_time_cylinder([domain["x_min"], domain["y_min"]],
-                                     [domain["x_max"], domain["y_max"]],
-                                     n_space, n_time, domain["t_max"], t_min=domain["t_min"])
+    return problem.collocation_points(n_space, n_time)
 
 
 def spatial_grid(n, cell_centred=False):
