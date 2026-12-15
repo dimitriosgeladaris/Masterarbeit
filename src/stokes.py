@@ -134,8 +134,8 @@ class StokesCollocation(KernelExpansionModel):
     boundary_points   : X_B (spatial boundary / lateral boundary).
     divergence_points : X_D (only for the componentwise kernel; may coincide with X_L).
     initial_points, u0_func : X_B0 and initial velocity (unsteady only).
-    nugget            : optional relative regularization of the Cholesky factorization
-                        (not in the thesis; zero by default).
+    nugget            : optional regularization K_Lambda + nugget I (absolute) of the Cholesky
+                        factorization (not in the thesis; zero by default).
     """
 
     def __init__(self, kernel, f_func, g_func, momentum_points, boundary_points,

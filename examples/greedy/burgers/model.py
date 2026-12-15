@@ -54,7 +54,7 @@ def build_kernel(family, eps_u, eps_t, nu):
 def candidate_grids(problem, n_space, n_time):
     """Omega_{G,L^t}, Omega_{G,B}, Omega_{G,B_0} with rows (t, x): interior n_space grid on
     (-1, 1) x t_k = k T / n_time (k = 1..n_time), x = +-1 x the same times, closure grid at t = 0
-    (the uniform space--time grid of examples/collocation/burgers_chen.py)."""
+    (the uniform space--time grid of examples/collocation/burgers/burgers_chen.py)."""
     return problem.collocation_points(n_space, n_time)
 
 
@@ -99,7 +99,7 @@ class TestMonitor:
 # Solve
 # ---------------------------------------------------------------------------
 def solve(problem, nu, rule, family, eps_u, eps_t, n_space, n_time, M_max, eps_G=1e-6,
-          pivot_tol=1e-12, gn_options=None, nugget=0.0, lin_nugget=0.0, n_test=60, n_test_t=60,
+          pivot_tol=1e-12, gn_options=None, nugget=0.0, n_test=60, n_test_t=60,
           monitor_every=5, verbose=False):
     """Build the kernel and the candidate grids, run the cyclic greedy with one selection rule
     and return the GreedyResult (test errors in its records).
@@ -116,8 +116,7 @@ def solve(problem, nu, rule, family, eps_u, eps_t, n_space, n_time, M_max, eps_G
     eps_G : f-greedy tolerance.
     pivot_tol : Cholesky breakdown test (dmm^2, absolute).
     gn_options : options of the Gauss--Newton recoveries (mode, tol, max_iter, ...).
-    nugget, lin_nugget : regularization of K_Lambda (absolute) and of A K_Lambda A^T (relative),
-                         see NavierStokesGreedyProblem.
+    nugget : regularization K_Lambda + nugget I (absolute), see NavierStokesGreedyProblem.
     n_test, n_test_t : test mesh n_test points (incl. x = +-1) x n_test_t times (incl. 0, T);
                        60 x 60 is the test grid of Chen et al.
     monitor_every : test errors and residuals every ... steps (1 = every step, slower).
@@ -126,7 +125,7 @@ def solve(problem, nu, rule, family, eps_u, eps_t, n_space, n_time, M_max, eps_G
     XL, XB, XB0 = candidate_grids(problem, n_space, n_time)
     greedy_problem = NavierStokesGreedyProblem(
         build_kernel(family, eps_u, eps_t, nu), problem.zero, problem.zero, problem.u0_func,
-        XL, XB, XB0, gn_options=gn_options, nugget=nugget, lin_nugget=lin_nugget)   # f = g = 0
+        XL, XB, XB0, gn_options=gn_options, nugget=nugget)   # f = g = 0
     monitor = TestMonitor(problem, nu, n_test, n_test_t)
 
     def logged(approx):
@@ -279,7 +278,7 @@ def _prediction(approx, X):
 def plot_fields(runs, problem, nu, title, n_plot_x, n_plot_t, slice_times):
     """Per rule (rows): predicted solution s_u(t, x) with the selected points and the absolute
     error |s_u - u*| (one log color scale for all rules); last row: solutions at ``slice_times``
-    against the Cole--Hopf reference (the layout of examples/collocation/burgers_chen.py)."""
+    against the Cole--Hopf reference (the layout of examples/collocation/burgers/burgers_chen.py)."""
     d = problem.domain
     x = np.linspace(d["x_min"], d["x_max"], n_plot_x)
     t = np.linspace(d["t_min"], d["t_max"], n_plot_t)

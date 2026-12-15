@@ -6,7 +6,7 @@ nonlinear PDEs with Gaussian processes", Section 3.5.2 (f-greedy and geometric g
     u(t, -1) = u(t, 1) = 0,  u(0, x) = -sin(pi x),
 
 Reference solution: Cole--Hopf (examples/common/burgers_reference.py, flow_problems.BurgersSine).
-Same problem and the same shape parameters as examples/collocation/burgers_chen.py: Gaussian
+Same problem and the same shape parameters as examples/collocation/burgers/burgers_chen.py: Gaussian
 sigma = (1/20, 1/3) of the paper, i.e. eps_u = 20, eps_t = 3.
 
 Space--time kernel psi(t - t') phi_u(x - x') (no pressure), cycle (Lt, B, Lt, B0).
@@ -31,7 +31,7 @@ rules = ("fgreedy",)   # selection rules to run and compare (one or both)
 
 # Kernel shape parameters (eps_u, eps_t) of phi_u(eps_u |x|), psi(eps_t |t|).
 # NOT TUNED YET for the greedy: Gaussian = the paper's sigma = (1/20, 1/3); Matern = the values of
-# examples/collocation/burgers_chen.py. Replace them by a scan for the chosen M_max and candidate
+# examples/collocation/burgers/burgers_chen.py. Replace them by a scan for the chosen M_max and candidate
 # grid, as for the Stokes experiment.
 shape_parameters = {
     "Gaussian": (25.0, 6.0),
@@ -50,11 +50,11 @@ M_max = 3000             # maximal number of scalar functionals (3 per momentum 
 eps_G = 1e-6             # f-greedy tolerance
 pivot_tol = 1e-12        # Cholesky breakdown test (dmm^2, absolute)
 gn_options = dict(mode="armijo", tol=1e-8, max_iter=50)   # Gauss--Newton of every recovery
-nugget = 0.0             # absolute nugget on the diagonal of K_Lambda (paper: relative eta = 1e-10)
-lin_nugget = 0.0         # relative nugget of A K_Lambda A^T
+nugget = 0.0             # absolute nugget: K_Lambda + nugget I (paper: eta = 1e-10)
 # Without nuggets (Gaussian, M_max = 1500): f-greedy reaches M_max (Err_u ~ 3e-3); the geometric
 # greedy breaks down at M ~ 260 (boundary values at neighbouring times, eps_t = 3). With
-# nugget = lin_nugget = 1e-10 it reaches M_max, but with Err_u ~ 0.15.
+# nugget = 1e-10 and the former separate nugget 1e-10 * diag of A K_Lambda A^T it reached M_max,
+# but with Err_u ~ 0.15 (not rerun with the single nugget).
 
 n_test = 60              # test mesh n_test points on [-1, 1] (incl. x = +-1) ...
 n_test_t = 60            # ... at n_test_t equidistant times (incl. 0 and T); 60 x 60 = test grid
@@ -77,7 +77,7 @@ if __name__ == "__main__":
 
     runs = {rule: model.solve(problem, nu, rule, family, eps_u, eps_t, n_space, n_time, M_max,
                               eps_G=eps_G, pivot_tol=pivot_tol, gn_options=gn_options, nugget=nugget,
-                              lin_nugget=lin_nugget, n_test=n_test, n_test_t=n_test_t,
+                              n_test=n_test, n_test_t=n_test_t,
                               monitor_every=monitor_every, verbose=verbose)
             for rule in rules}
 

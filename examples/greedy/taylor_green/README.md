@@ -12,7 +12,7 @@ cd examples/greedy/taylor_green
 python taylor_green_greedy.py
 ```
 
-Problem: `flow_problems.TaylorGreen(nu=0.025, n_cells=2)`, as in `examples/collocation/navier_stokes_2d_taylor_green.py`.
+Problem: `flow_problems.TaylorGreen(nu=0.025, n_cells=2)`, as in `examples/collocation/taylor_green/taylor_green_collocation.py`.
 Candidate grids: `n_space^2` spatial grid x `n_time` levels in (0, 1] (momentum, lateral boundary), closure grid at t = 0 (initial).
 Every recovery is Gauss–Newton started at `Lambda~_k(s_{k-1})`.
 

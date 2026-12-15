@@ -8,7 +8,7 @@ geometric greedy).
 Reference solution (examples/common/flow_problems.TaylorGreen), k = n_cells pi, E(t) = exp(-2 nu k^2 t):
     u*(t,x) = E(t) (sin(k x1) cos(k x2), -cos(k x1) sin(k x2)),
     p*(t,x) = E(t)^2 (cos(2 k x1) + cos(2 k x2)) / 4,
-nu = 0.025, n_cells = 2 (as in examples/collocation/navier_stokes_2d_taylor_green.py).
+nu = 0.025, n_cells = 2 (as in examples/collocation/taylor_green/taylor_green_collocation.py).
 
 Velocity kernels W (space--time kernel psi diag(W, phi_p)):
     DIAG  W = phi I_2           div u = 0 collocated explicitly, cycle (Lt, D, B, Lt, D, B0)
@@ -34,7 +34,7 @@ rules = ("fgreedy", "geometric")   # selection rules to run and compare (one or 
 
 # Kernel shape parameters (eps_u, eps_p, eps_t) of phi_u(eps_u r), phi_p(eps_p r), psi(eps_t |t|).
 # NOT TUNED YET: starting values from the full-collocation script
-# (examples/collocation/navier_stokes_2d_taylor_green.py: Gaussian eps_space = 5, eps_pressure = 5,
+# (examples/collocation/taylor_green/taylor_green_collocation.py: Gaussian eps_space = 5, eps_pressure = 5,
 # eps_time = 3; Matern 3, 6, 6), the same for all velocity kernels. Replace them by a scan for the
 # chosen M_max and candidate grid, as for the Stokes experiment.
 shape_parameters = {

@@ -54,6 +54,12 @@ Additions to the thesis (numerical, not part of the theory)
   backtracking steps and checks for non-finite values (see there).
 * SPDSolver: symmetric diagonal scaling (does not change any result) and an optional
   nugget (changes the problem; zero by default).
+* Nugget (not in the thesis): the problem classes put the regularized Gram matrix
+  K_Lambda + eta I (absolute, eps of the Forschungsarbeit) into ``self.K``. Merit, linearized
+  systems A (K_Lambda + eta I) A^T and z~^GN all use this one matrix, i.e. the iteration is
+  Algorithm alg:gn_recovery for the kernel matrix K_Lambda + eta I, and Lemma gn_descent (the
+  directional derivative used by the Armijo test) holds exactly. No second nugget is needed:
+  A A^T = I + J J^T >= I gives A (K + eta I) A^T >= eta I.
 
 Dimitrios Geladaris 12/2026
 """
@@ -177,12 +183,15 @@ class SPDSolver:
     are the same, but the scaling removes the large differences in magnitude between
     value, gradient and momentum functionals.
 
-    ``nugget`` adds nugget * I to the scaled matrix, i.e. nugget * diag(K) to K. This is a
-    regularization that is not part of the thesis; it is zero by default.
+    ``nugget`` adds nugget * I to K (absolute, eps of the Forschungsarbeit), before the
+    scaling: the factor is that of K + nugget I. This is a regularization that is not part of
+    the thesis; it is zero by default.
     """
 
     def __init__(self, K, nugget=0.0):
         K = np.asarray(K, dtype=float)
+        if nugget:
+            K = K + nugget * np.eye(K.shape[0])
         diag = np.diag(K).copy()
         if np.any(diag <= 0):
             raise np.linalg.LinAlgError("Matrix has nonpositive diagonal entries.")
@@ -190,8 +199,6 @@ class SPDSolver:
         self.scale = 1.0 / np.sqrt(diag)
         Ks = K * self.scale[:, None] * self.scale[None, :]
         Ks = 0.5 * (Ks + Ks.T)
-        if nugget:
-            Ks[np.diag_indices_from(Ks)] += nugget
         self.nugget = nugget
         try:
             self.L = sla.cholesky(Ks, lower=True, check_finite=True)
@@ -229,7 +236,7 @@ class FactorSolver(SPDSolver):
     K_Lambda row by row in selection order instead of factorizing K_Lambda (as the f-greedy of the
     Forschungsarbeit). The factor satisfies
         K_f + nugget I = L L^T,   C = L^{-1},   (K_f + nugget I)^{-1} = C^T C,
-    where K_f is K_Lambda in *factor order* (no scaling; the nugget is absolute, unlike
+    where K_f is K_Lambda in *factor order* (no scaling; the nugget is absolute, as in
     SPDSolver). The solver classes (StokesCollocation, NavierStokesRecovery) group the
     functionals by type (solver order). ``perm`` maps the two:
         b_factor = b_solver[perm],   i.e. factor row f is the solver functional perm[f].
@@ -272,7 +279,8 @@ class ReducedRecoveryProblem:
     functionals lambda_0 first, and the constraint map is p(z) = z_0 + p~(z~)
     (eq. partially_affine), z = (z_0, z~), z_0 in R^n.
 
-    Subclasses set ``self.K`` (K_Lambda, M x M), ``self.K_solver`` (SPDSolver of K),
+    Subclasses set ``self.K`` (K_Lambda, M x M, including a nugget if any: every quantity of
+    the iteration uses this matrix), ``self.K_solver`` (a factorization of exactly self.K),
     ``self.r`` (n,), ``self.n``, ``self.M`` and implement ``P_tilde`` (p~) and
     ``jacobian`` (J_p~, n x (M - n), dense or sparse).
     The default ``linearized_system`` forms A K A^T densely; problem classes may
@@ -285,7 +293,6 @@ class ReducedRecoveryProblem:
     r: np.ndarray
     K: np.ndarray
     K_solver: SPDSolver
-    lin_nugget: float = 0.0       # nugget of A K A^T (not in the thesis; zero by default)
 
     def P_tilde(self, zt):
         """p~(z~) in R^n."""
@@ -387,7 +394,7 @@ def gauss_newton_step(problem, zt):
     J = problem.jacobian(zt)
     b = problem.r - problem.P_tilde(zt) + J @ zt
     Klin = problem.linearized_system(zt, J)
-    c = SPDSolver(Klin, nugget=problem.lin_nugget).solve(b)
+    c = SPDSolver(Klin).solve(b)
     zt_gn = problem.gn_free_data(c, J)
     return zt_gn - zt, c, b, J
 

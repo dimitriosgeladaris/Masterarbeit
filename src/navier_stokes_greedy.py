@@ -106,24 +106,23 @@ class NavierStokesGreedyProblem:
     cycle             : optional cycle; default by kernel (CYCLES).
     column_memory     : memory limit in bytes of the stored residual columns (default 1 GiB,
                         None: no limit); see the module docstring.
-    nugget, lin_nugget: optional regularization of K_Lambda and of A K_Lambda A^T (zero by
-                        default). nugget is added to the diagonal of K_Lambda in the incremental
-                        factor (absolute, eps of the Forschungsarbeit; NavierStokesRecovery adds
-                        nugget * diag(K_Lambda) instead), lin_nugget is relative as in
-                        NavierStokesRecovery. A nugget excludes the in-place replacement,
+    nugget            : optional regularization K_Lambda + nugget I (zero by default; absolute,
+                        eps of the Forschungsarbeit, as in NavierStokesRecovery). It is added to
+                        the diagonal in the incremental factor, and Gauss--Newton uses the same
+                        regularized matrix throughout. A nugget excludes the in-place replacement,
                         i.e. it is for kernels without divergence functionals at momentum points.
     """
 
     def __init__(self, kernel, f_func, g_func, u0_func, momentum_candidates, boundary_candidates,
                  initial_candidates, divergence_candidates=None, gn_options=None, cycle=None,
-                 nugget=0.0, lin_nugget=0.0, column_memory=2 ** 30):
+                 nugget=0.0, column_memory=2 ** 30):
         if not kernel.has_time:
             raise ValueError("NavierStokesGreedyProblem needs a space--time kernel.")
         self.kernel = kernel
         self.d = d = kernel.dim
         self.f_func, self.g_func, self.u0_func = f_func, g_func, u0_func
         self.gn_options = dict(gn_options or {})
-        self.nugget, self.lin_nugget = float(nugget), float(lin_nugget)
+        self.nugget = float(nugget)
         self.componentwise = d >= 2 and not kernel.divergence_free
         D = 1 + d
         self.candidates = {"Lt": np.asarray(momentum_candidates, float).reshape(-1, D),
@@ -211,8 +210,7 @@ class NavierStokesGreedyProblem:
         if self.componentwise and selected.get("D"):
             XD = _points(self.candidates["D"], selected["D"], D)
         return NavierStokesRecovery(self.kernel, self.f_func, self.g_func, self.u0_func,
-                                    XL, XB, XB0, divergence_points=XD, nugget=self.nugget,
-                                    lin_nugget=self.lin_nugget)
+                                    XL, XB, XB0, divergence_points=XD, nugget=self.nugget)
 
     def recover(self, selected, factor, previous):
         """Gauss--Newton on the selected sets with the incremental factor and the warm start
