@@ -55,3 +55,4 @@ t="Gaussian")`. Stationary Stokes: `resolve_kernel(..., time=False)`, `box_test_
 | Folder | Experiment |
 |---|---|
 | `stokes/` | greedy Stokes experiment (`stokes_greedy.py`): DIAG / DIFF / DIV x f-greedy / geometric greedy, see `stokes/README.md` |
+| `taylor_green/` | greedy Navier–Stokes, Taylor–Green vortex (`taylor_green_greedy.py`): DIAG / DIV x f-greedy / geometric greedy, see `taylor_green/README.md` |
