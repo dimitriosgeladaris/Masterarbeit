@@ -6,8 +6,8 @@ problem definitions, collocation grids and plot style are shared with the full-c
 experiments in `examples/common/`.
 
 Each script starts with `import _paths` (puts `examples/common` and `src` on `sys.path`), like the
-scripts in `examples/collocation/`. Outputs of the greedy experiments go to `results/`, `data/`
-and `figures/` in this folder.
+scripts in `examples/collocation/`. Each experiment has its own subfolder (e.g. `stokes/`) with its
+scripts and an `output/<profile>/` folder for its data, results and figures.
 
 ## Kernel choice and error measures (thesis Section "Error measures and kernel shape parameters")
 
@@ -49,3 +49,9 @@ With a fixed spec, `resolve_kernel` only builds the kernel (`make_problem`, `M_m
 A hand-set kernel may also mix families per factor, e.g. `family=dict(u="Matern", p="Matern",
 t="Gaussian")`. Stationary Stokes: `resolve_kernel(..., time=False)`, `box_test_set` without
 `n_times`; Burgers: `pressure=False`, `TestErrors(test_set, u_ref)` without a pressure.
+
+## Experiments
+
+| Folder | Experiment |
+|---|---|
+| `stokes/` | greedy Stokes experiment (`stokes_greedy.py`): DIAG / DIFF / DIV x f-greedy / geometric greedy, see `stokes/README.md` |

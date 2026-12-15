@@ -50,6 +50,15 @@ Every iterate s_{rho(z~)} satisfies the collocation conditions at the selected p
 (after Proposition ns_reduction), also if Gauss--Newton stops at max_iter (Remark armijo).
 Therefore only a non-finite result discards the proposal ('recovery_failed').
 
+Residual evaluation (greedy.ExpansionColumns). Every residual is a pointwise function of linear
+functionals of s_k on the candidate grid: L^t u, u and grad u at Omega_{G,L^t} (the convection
+(u . grad) u is formed from the values of u and grad u), div u at Omega_{G,D}, u at Omega_{G,B}
+and Omega_{G,B_0}. Their kernel columns against the selected functionals are stored when the
+functionals are selected (G of the f-greedy of the Forschungsarbeit), so the values are G alpha.
+The warm start Lambda~_k(s_{k-1}) takes u and grad u at the selected momentum points from the
+same columns. ``column_memory`` limits the stored columns (split over the grids by their number
+of rows); beyond it the residuals are evaluated directly, as without stored columns.
+
 Notation (code -> thesis)
 -------------------------
 'Lt', 'B', 'B0', 'D' -> L^t, B, B_0, D;  candidates[A] -> Omega_{G,A};  selected[A] -> X_{A,k};
@@ -62,7 +71,8 @@ Dimitrios Geladaris 12/2026
 
 import numpy as np
 
-from greedy import evaluate_chunked, FunctionalSpec, RecoveryFailed, Replacement, ZeroApproximation, point_key, solver_keys
+from greedy import (ExpansionColumns, FunctionalSpec, RecoveryFailed, Replacement, ZeroApproximation,
+                    point_key, solver_keys)
 from navier_stokes import NavierStokesRecovery
 from stokes import _values
 
@@ -71,6 +81,10 @@ CYCLES = {"componentwise": ("Lt", "D", "B", "Lt", "D", "B0"),
           "burgers": ("Lt", "B", "Lt", "B0")}
 
 CONDITION_LABEL = {"Lt": "momentum", "D": "divergence", "B": "boundary", "B0": "initial"}
+
+# Functionals applied to s_k in the residual R_A: L^t u, u and grad u for the momentum residual
+# (the convection is formed pointwise from u and grad u), div u, and u on the boundary grids.
+RESIDUAL_FTYPES = {"Lt": ("L", "V", "G"), "D": ("D",), "B": ("V",), "B0": ("V",)}
 
 
 def _points(X, idx, dim):
@@ -90,15 +104,19 @@ class NavierStokesGreedyProblem:
                         candidates, so both conditions can select the same space--time point).
     gn_options        : options of NavierStokesRecovery.solve (mode, tol, max_iter, sigma, ...).
     cycle             : optional cycle; default by kernel (CYCLES).
-    nugget, lin_nugget: optional relative regularization of K_Lambda (in the incremental factor)
-                        and of A K_Lambda A^T, as in NavierStokesRecovery (zero by default; used
-                        for the Chen et al. setting). A nugget excludes the in-place replacement,
+    column_memory     : memory limit in bytes of the stored residual columns (default 1 GiB,
+                        None: no limit); see the module docstring.
+    nugget, lin_nugget: optional regularization of K_Lambda and of A K_Lambda A^T (zero by
+                        default). nugget is added to the diagonal of K_Lambda in the incremental
+                        factor (absolute, eps of the Forschungsarbeit; NavierStokesRecovery adds
+                        nugget * diag(K_Lambda) instead), lin_nugget is relative as in
+                        NavierStokesRecovery. A nugget excludes the in-place replacement,
                         i.e. it is for kernels without divergence functionals at momentum points.
     """
 
     def __init__(self, kernel, f_func, g_func, u0_func, momentum_candidates, boundary_candidates,
                  initial_candidates, divergence_candidates=None, gn_options=None, cycle=None,
-                 nugget=0.0, lin_nugget=0.0):
+                 nugget=0.0, lin_nugget=0.0, column_memory=2 ** 30):
         if not kernel.has_time:
             raise ValueError("NavierStokesGreedyProblem needs a space--time kernel.")
         self.kernel = kernel
@@ -124,6 +142,14 @@ class NavierStokesGreedyProblem:
                         "B": _values(g_func, self.candidates["B"], d),
                         "B0": _values(u0_func, self.candidates["B0"], d)}
         self.keys = {c: [point_key(x) for x in X] for c, X in self.candidates.items()}
+        # Kernel columns of the residual functionals on the candidate grids (module docstring);
+        # the memory limit is split over the stores in proportion to their numbers of rows.
+        stores = [(c, f) for c in self.candidates for f in RESIDUAL_FTYPES[c]]
+        rows = {cf: len(self.candidates[cf[0]]) * kernel.n_components(cf[1]) for cf in stores}
+        total = max(sum(rows.values()), 1)
+        self.columns = {cf: ExpansionColumns(kernel, cf[1], self.candidates[cf[0]],
+                                             None if column_memory is None else column_memory * rows[cf] / total)
+                        for cf in stores}
 
     # --------------------------------------------------------- functionals
     def omit_dd(self, point, selected):
@@ -201,8 +227,12 @@ class NavierStokesGreedyProblem:
         perm = factor.permutation(solver_keys(self.kernel, model.groups))
         model.assemble(gram=factor.gram(perm), solver=factor.solver(perm))
         # z~^(0) = Lambda~_k(s_{k-1}): velocity and retained gradient values of the previous
-        # approximation at all momentum points of step k (zero for k = 1, s_0 = 0).
-        zt0 = model.free_values(previous)
+        # approximation at all momentum points of step k (zero for k = 1, s_0 = 0), taken from
+        # the stored columns (the selected momentum points are candidates of Omega_{G,L^t}).
+        field = previous
+        if not isinstance(previous, ZeroApproximation):
+            field = _CandidateValues(self, previous, selected.get("Lt", []))
+        zt0 = model.free_values(field)
         result = model.solve(zt0=zt0, **self.gn_options)
         # The iterates are feasible regardless of convergence (Remark armijo); only a
         # non-finite result discards the proposal.
@@ -222,18 +252,54 @@ class NavierStokesGreedyProblem:
         return ZeroApproximation(self.d)
 
     # ------------------------------------------------------------ residuals
+    def values(self, approx, cond, ftype, idx=None):
+        """Functionals of type ``ftype`` applied to approx at the candidates of ``cond`` (or at
+        the candidates idx), shape (N, q), from the stored columns."""
+        X = self.candidates[cond]
+        n = len(X) if idx is None else len(idx)
+        q = self.kernel.n_components(ftype)
+        if isinstance(approx, ZeroApproximation) or n == 0:
+            return np.zeros((n, q))
+        return self.columns[cond, ftype].apply(approx, idx).reshape(n, q)
+
     def residuals(self, approx, cond):
         """Pointwise residual R_A[approx] on all candidates of ``cond`` (eq. ns_greedy_residuals)."""
         X = self.candidates[cond]
         if len(X) == 0:
             return np.zeros(0)
+        d = self.d
         if cond == "Lt":
-            # R_{L^t} = ||L^t v + Q(v) - f||_2 with the physical gradient (module docstring)
-            r = evaluate_chunked(approx.nonlinear_momentum, X).reshape(len(X), self.d) - self.targets["Lt"]
+            # R_{L^t} = ||L^t v + Q(v) - f||_2 with the physical gradient (module docstring),
+            # as NavierStokesRecovery.nonlinear_momentum: L^t u + (grad u) u
+            U = self.values(approx, cond, "V")
+            G = self.values(approx, cond, "G").reshape(len(X), d, d)
+            r = self.values(approx, cond, "L") + np.einsum("jik,jk->ji", G, U) - self.targets["Lt"]
             return np.linalg.norm(r, axis=1)
         if cond == "D":
             # R_D = |D v| = |div u|
-            return np.abs(evaluate_chunked(approx.divergence, X).ravel())
+            return np.abs(self.values(approx, cond, "D").ravel())
         # R_B = ||u - g||_2 on Sigma_T, R_{B_0} = ||u(0, .) - u0||_2
-        r = evaluate_chunked(approx.velocity, X).reshape(len(X), self.d) - self.targets[cond]
+        r = self.values(approx, cond, "V") - self.targets[cond]
         return np.linalg.norm(r, axis=1)
+
+
+class _CandidateValues:
+    """Velocity and gradient of a fitted approximation at the selected momentum points, from the
+    stored columns of the momentum grid (for NavierStokesRecovery.free_values)."""
+
+    def __init__(self, problem, approx, idx):
+        self.problem, self.approx = problem, approx
+        self.idx = np.asarray(list(idx), dtype=int)
+        self.X = problem.candidates["Lt"][self.idx]
+
+    def _at(self, X, ftype):
+        if not np.array_equal(np.atleast_2d(X), self.X):
+            raise ValueError("Points differ from the selected momentum points.")
+        return self.problem.values(self.approx, "Lt", ftype, self.idx)
+
+    def velocity(self, X):
+        return self._at(X, "V")
+
+    def gradient(self, X):
+        d = self.problem.d
+        return self._at(X, "G").reshape(-1, d, d)

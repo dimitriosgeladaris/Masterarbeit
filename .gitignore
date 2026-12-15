@@ -3,3 +3,11 @@ __pycache__/
 *.pyo
 .ipynb_checkpoints/
 .DS_Store
+
+# Greedy experiments: only tables and figures of the thesis runs are versioned.
+examples/greedy/*/output/smoke/
+examples/greedy/*/output/test/
+examples/greedy/*/output/*/data/
+*.ckpt.pkl
+*.tmp
+.pytest_cache/

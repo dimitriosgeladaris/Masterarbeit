@@ -52,23 +52,30 @@ Incremental Cholesky factor (after Algorithm alg:ns_cyclic_greedy)
 ------------------------------------------------------------------
 When a selection appends functionals, the previous Gram matrix is a leading principal block
 of the enlarged matrix in *selection order*. So K_Lambda is kept in selection order together
-with its Cholesky factor, which is extended block by block (one block per selection):
+with its Cholesky factor, which is extended by one row for each appended scalar functional.
+As in the f-greedy of the Forschungsarbeit (PDEGreedyWave.fgreedy), the inverse factor
+C = L^{-1} of K_Lambda = L L^T is stored, so that K_Lambda^{-1} = C^T C and the coefficients are
+alpha = C^T (C b). For a new functional with Gram column KX (against all functionals before it)
+and KXX = lambda^x lambda^y K(x, y):
 
-    K_new = [[K, C^T], [C, D]],   L_new = [[L, 0], [L_21, L_22]],
-    L_21 = C L^{-T},   L_22 L_22^T = D - L_21 L_21^T   (Schur complement).
+    dm = C KX,   dmm^2 = KXX - dm^T dm,   cmm = 1 / dmm,   cm = -cmm C^T dm,
+    C_new = [[C, 0], [cm^T, cmm]].
 
-Only the cross block C (new functionals x selected functionals) and the small diagonal block D
-are evaluated, with the kernel derivatives of kernels.VelocityPressureKernel; neither the Gram
-matrix of all candidates nor a refactorization of the growing matrix is needed. This is the
-partial Cholesky factorization of the thesis: L factors the block of the selected functionals,
-pivoted in selection order.
+dmm^2 is the squared power function of the new functional with respect to the previous ones
+(dmm = L_nn is the new pivot). Only the Gram entries between the new functionals and the
+selected ones are evaluated, with the kernel derivatives of kernels.VelocityPressureKernel;
+neither the Gram matrix of all candidates nor a refactorization of the growing matrix is
+needed. This is the partial Cholesky factorization of the thesis: L factors the block of the
+selected functionals, pivoted in selection order.
 
 A selection may also replace a functional in place (Navier--Stokes, componentwise kernel: a
 divergence point at an existing momentum point replaces d_d u_d by div u = sum_k d_k u_k).
 If the new functional is the old one plus functionals of earlier rows, Lambda' = T Lambda with
 T = I + sum_a e_t e_a^T, then K' = T K T^T and L' = T L: the rows a are added to row t, which
 stays lower triangular because every a precedes t. The diagonal entry L_tt is unchanged
-(the rows a vanish in column t), all other rows are unaffected and M_k = M_{k-1}.
+(the rows a vanish in column t), all other rows are unaffected and M_k = M_{k-1}. For the
+inverse factor, C' = C T^{-1} with T^{-1} = I - sum_a e_t e_a^T: column t of C is subtracted
+from the columns a.
 
 The solver classes (stokes.StokesCollocation, navier_stokes.NavierStokesRecovery) order the
 functionals by type (e.g. eq. ns_functional_family). Every factor row carries a key
@@ -87,7 +94,7 @@ subsubsec:error_measures);  eps_G -> epsilon_G.
 Structure
 ---------
 1. FunctionalSpec, Replacement: the functionals a selection adds or replaces.
-2. IncrementalGramFactor: K and its scaled Cholesky factor in selection order.
+2. IncrementalGramFactor: K and its inverse Cholesky factor C = L^{-1} in selection order.
 3. Selection rules: FGreedyRule, GeometricRule.
 4. CyclicGreedy: Algorithm alg:ns_cyclic_greedy with diagnostics (GreedyResult).
 The problem-specific parts (functionals per condition, recovery, residuals) are supplied by
@@ -95,14 +102,11 @@ stokes_greedy.StokesGreedyProblem and navier_stokes_greedy.NavierStokesGreedyPro
 
 Additions to the thesis
 -----------------------
-* The factor is that of the diagonally scaled matrix S K S (as optimal_recovery.SPDSolver).
-  The thesis statement "unchanged diagonal" for a replacement refers to the unscaled factor
-  S^{-1} L; in the scaled factor the replaced row is renormalized with the new S_tt.
-* Optional nugget (problem.nugget, zero by default): the factor of S K S + nugget I, as
-  optimal_recovery.SPDSolver(K, nugget); used only to reproduce the Chen et al. setting.
-* Breakdown test: a squared pivot of the scaled factor (a value in (0, 1]: the fraction of
-  the new functional's norm that is not explained by the earlier ones) below ``pivot_tol``
-  or a failing Cholesky factorization of the Schur complement counts as breakdown.
+* Optional nugget (problem.nugget, zero by default): the factor of
+  K + nugget I, i.e. the nugget is added to KXX. Note that optimal_recovery.SPDSolver(K, nugget)
+  of the full-collocation solvers adds nugget * diag(K) instead.
+* Breakdown test (as in the Forschungsarbeit): dmm^2 <= ``pivot_tol`` (absolute, dmm_tol in the
+  Forschungsarbeit) or not finite counts as breakdown.
 * Termination 'recovery_failed': a recovery with non-finite coefficients is treated like a
   Cholesky breakdown (proposal discarded, s_k returned). 'max_steps' is an optional limit on k.
 * The thesis' first stopping criterion is reported as 'exhausted' if every grid is used up and
@@ -116,7 +120,6 @@ from dataclasses import dataclass, field
 from time import perf_counter
 
 import numpy as np
-import scipy.linalg as sla
 
 from optimal_recovery import FactorSolver, FunctionalGroup, assemble_gram, gram_block
 
@@ -127,6 +130,109 @@ def evaluate_chunked(func, X, chunk=2000):
     if len(X) <= chunk:
         return np.asarray(func(X))
     return np.concatenate([np.asarray(func(X[i:i + chunk])) for i in range(0, len(X), chunk)], axis=0)
+
+
+class ExpansionColumns:
+    """Kernel columns of fixed evaluation functionals against the growing expansion, kept over the steps.
+
+    For s_k = sum_j alpha_j lambda_j^y K(., y), the values of the functionals mu_i of type
+    ``ftype`` at the points X are mu_i(s_k) = sum_j (mu_i^x lambda_j^y K(x, y)) alpha_j = (G alpha)_i
+    (optimal_recovery.evaluate_expansion). The columns of G belong to the selected functionals
+    and do not change when the coefficients change; a greedy step only appends functionals.
+    As in the f-greedy of the Forschungsarbeit (PDEGreedyWave.fgreedy: G[:, i] = g for the new
+    functional, snTemp = G @ alpha), the columns are therefore computed once, when their
+    functional is selected, and every evaluation is the product G alpha: O(N) kernel
+    evaluations per step instead of O(N M_k) for a new evaluation of the expansion.
+
+    The columns are stored per functional group of the model (solver order: by group, within a
+    group by point in selection order) and appended when a group has new points. A cached point
+    (or mask) that no longer matches the group, e.g. after a replacement or for another run,
+    drops the columns from that point on, so the result always equals approx.apply(ftype, X).
+
+    max_bytes : optional memory limit of the stored columns. When the columns of a step would
+                exceed it, the store is freed and every later evaluation is the direct one
+                (approx.apply on chunks of X), as without stored columns.
+    """
+
+    def __init__(self, kernel, ftype, X, max_bytes=None):
+        self.kernel = kernel
+        self.ftype = ftype
+        self.X = np.atleast_2d(np.asarray(X, dtype=float))
+        self.q = kernel.n_components(ftype)
+        self.n_rows = len(self.X) * self.q
+        self.max_bytes = None if max_bytes is None else float(max_bytes)
+        self.direct = False    # True once the memory limit was reached
+        self._groups = {}      # (name, ftype) -> dict(points, mask, ends, G)
+
+    @property
+    def nbytes(self):
+        return sum(e["G"].nbytes for e in self._groups.values())
+
+    def _grow(self, e, needed):
+        """Storage of the group entry e for ``needed`` columns (doubling); False if over max_bytes."""
+        G = e["G"]
+        cap = max(needed, 2 * G.shape[1])
+        if self.max_bytes is not None:
+            room = int((self.max_bytes - (self.nbytes - G.nbytes)) // (8 * max(self.n_rows, 1)))
+            if needed > room:
+                return False
+            cap = min(cap, room)
+        G_new = np.zeros((self.n_rows, cap))
+        G_new[:, :e["ends"][-1]] = G[:, :e["ends"][-1]]
+        e["G"] = G_new
+        return True
+
+    def _columns(self, g):
+        """Columns of the group ``g`` (n_rows, g.size), appended for its new points (None: over max_bytes)."""
+        key = (g.name, g.ftype)
+        P = np.atleast_2d(g.points)
+        mask = None if g.mask is None else np.asarray(g.mask, bool).reshape(len(P), -1)
+        e = self._groups.get(key)
+        if e is None:
+            e = self._groups[key] = dict(points=P[:0], mask=None if mask is None else mask[:0],
+                                         ends=np.zeros(1, dtype=int), G=np.zeros((self.n_rows, 0)))
+        # Number of leading cached points that still agree with the group.
+        n = min(len(e["points"]), len(P))
+        same = np.all(e["points"][:n] == P[:n], axis=1)
+        if (mask is None) != (e["mask"] is None):
+            same[:] = False
+        elif mask is not None:
+            same &= np.all(e["mask"][:n] == mask[:n], axis=1)
+        k = n if same.all() else int(np.argmin(same))
+        e["ends"], e["points"] = e["ends"][:k + 1], e["points"][:k]
+        e["mask"] = None if mask is None else mask[:k].copy()
+        if k < len(P):
+            # New columns: only the functionals of the points k, k+1, ... (one block).
+            per_point = (np.full(len(P) - k, self.kernel.n_components(g.ftype)) if mask is None
+                         else mask[k:].sum(axis=1))
+            c0, c1 = e["ends"][-1], e["ends"][-1] + int(per_point.sum())
+            if c1 > e["G"].shape[1] and not self._grow(e, c1):
+                return None
+            e["G"][:, c0:c1] = self.kernel.block(self.ftype, self.X, g.ftype, P[k:],
+                                                 col_mask=None if mask is None else mask[k:])
+            e["ends"] = np.concatenate([e["ends"], c0 + np.cumsum(per_point)])
+            e["points"], e["mask"] = P.copy(), None if mask is None else mask.copy()
+        return e["G"][:, :e["ends"][-1]]
+
+    def apply(self, model, idx=None):
+        """approx.apply(ftype, X[idx]) = sum over the groups of G_group alpha_group (flat, by
+        point and component); idx: optional indices into X (all points by default)."""
+        if not self.direct:
+            rows = (None if idx is None else
+                    (np.asarray(idx, dtype=int)[:, None] * self.q + np.arange(self.q)).ravel())
+            out = np.zeros(self.n_rows if rows is None else len(rows))
+            for g in model.groups:
+                if g.size == 0:
+                    continue
+                G = self._columns(g)
+                if G is None:                       # memory limit: evaluate directly from now on
+                    self.direct, self._groups = True, {}
+                    break
+                out += (G if rows is None else G[rows]) @ model.coeffs[g.slice]
+            else:
+                return out
+        X = self.X if idx is None else self.X[np.asarray(idx, dtype=int)]
+        return evaluate_chunked(lambda Y: model.apply(self.ftype, Y), X).ravel()
 
 
 def point_key(x, decimals=12):
@@ -191,7 +297,14 @@ class Replacement:
 
 
 class CholeskyBreakdown(np.linalg.LinAlgError):
-    """The incremental Cholesky update failed numerically (the proposal is discarded)."""
+    """The incremental Cholesky update failed numerically (the proposal is discarded).
+
+    dmm_sq: the squared power function dmm^2 that failed the test (None if not computed).
+    """
+
+    def __init__(self, message, dmm_sq=None):
+        super().__init__(message)
+        self.dmm_sq = dmm_sq
 
 
 class RecoveryFailed(RuntimeError):
@@ -217,20 +330,24 @@ def solver_keys(kernel, groups):
 
 
 # =============================================================================
-# 2. Gram matrix and Cholesky factor in selection order
+# 2. Gram matrix and inverse Cholesky factor in selection order
 # =============================================================================
 class IncrementalGramFactor:
-    """K_Lambda of the selected functionals in selection order and its scaled Cholesky factor.
+    """K_Lambda of the selected functionals in selection order and its inverse Cholesky factor.
 
-    S K S = L L^T with S = diag(scale), scale_i = K_ii^(-1/2) (as optimal_recovery.SPDSolver).
-    Updates are two-phase: ``propose_*`` computes the new rows without changing the state
+    K + nugget I = L L^T (no scaling) and C = L^{-1}, lower triangular, as in the f-greedy of the
+    Forschungsarbeit. Then (K + nugget I)^{-1} = C^T C.
+    Updates are two-phase: ``propose_*`` computes the new entries without changing the state
     (raises CholeskyBreakdown), ``apply`` writes them, ``undo`` restores the previous state.
+
+    pivot_tol : breakdown tolerance for dmm^2 (absolute; dmm_tol in the Forschungsarbeit).
+    nugget    : regularization added to KXX (eps in the Forschungsarbeit; zero by default).
     """
 
     def __init__(self, kernel, pivot_tol=1e-12, capacity=64, nugget=0.0):
         self.kernel = kernel
         self.pivot_tol = float(pivot_tol)
-        self.nugget = float(nugget)          # factor of S K S + nugget I (as SPDSolver(K, nugget))
+        self.nugget = float(nugget)          # factor of K + nugget I
         self.M = 0
         self.keys = []                 # key per row
         self.ftypes = []               # kernel functional type per row
@@ -245,31 +362,26 @@ class IncrementalGramFactor:
     def _alloc(self, capacity):
         self.capacity = int(capacity)
         self._K = np.zeros((capacity, capacity))
-        self._L = np.zeros((capacity, capacity))
-        self._scale = np.zeros(capacity)
+        self._C = np.zeros((capacity, capacity))
 
     def _ensure(self, size):
         if size <= self.capacity:
             return
         new = max(size, 2 * self.capacity)
-        K, L, s = self._K, self._L, self._scale
+        K, C = self._K, self._C
         self._alloc(new)
         M = self.M
-        self._K[:M, :M], self._L[:M, :M], self._scale[:M] = K[:M, :M], L[:M, :M], s[:M]
+        self._K[:M, :M], self._C[:M, :M] = K[:M, :M], C[:M, :M]
 
     @property
     def K(self):
-        """K_Lambda in selection order (unscaled)."""
+        """K_Lambda in selection order (without nugget)."""
         return self._K[:self.M, :self.M]
 
     @property
-    def L(self):
-        """Lower Cholesky factor of S K S in selection order."""
-        return self._L[:self.M, :self.M]
-
-    @property
-    def scale(self):
-        return self._scale[:self.M]
+    def C(self):
+        """Inverse Cholesky factor C = L^{-1} of K + nugget I in selection order."""
+        return self._C[:self.M, :self.M]
 
     def row(self, key):
         return self._row_of[key]
@@ -306,72 +418,71 @@ class IncrementalGramFactor:
 
     # ------------------------------------------------------------- updates
     def propose_append(self, specs):
-        """New factor rows for appended functionals (block triangular solve + Schur complement).
+        """New rows of K and C for appended functionals, one rank-1 update per scalar functional.
 
         The current K is the leading principal block of K_new (selection order), so only the
-        new rows are computed (after Algorithm alg:ns_cyclic_greedy):
-            L_21 = C L^{-T}  (forward substitution),   L_22 = chol(D - L_21 L_21^T).
-        All blocks are taken in the scaled form S K S (S = diag(scale)).
+        new rows are computed (after Algorithm alg:ns_cyclic_greedy). For the j-th new functional
+        with Gram column KX against all functionals before it (the selected ones and the new
+        ones before j), as in the f-greedy of the Forschungsarbeit:
+            dm     = C KX,
+            dmm^2  = KXX + nugget - dm^T dm      (squared power function),
+            cmm    = 1 / dmm,   cm = -cmm C^T dm,   C <- [[C, 0], [cm^T, cmm]].
+        dmm^2 <= pivot_tol (or not finite) means that the new functional is (numerically)
+        linearly dependent on the previous ones: the breakdown of the incremental Cholesky update
+        (proposal discarded, s_k returned).
         """
         groups = [s.group(self.kernel) for s in specs]
-        # D: Gram block of the new functionals; C: new functionals x selected functionals.
-        D = assemble_gram(self.kernel, groups)          # also sets the group sizes
-        C = self.cross_block(groups)
-        dD = np.diag(D).copy()
-        if not np.all(np.isfinite(D)) or not np.all(np.isfinite(C)) or np.any(dD <= 0):
-            raise CholeskyBreakdown("nonpositive or non-finite diagonal of the new Gram block")
-        # Scaling of the new rows: unit diagonal of S K S.
-        s_new = 1.0 / np.sqrt(dD)
-        Ds = D * s_new[:, None] * s_new[None, :]
-        Ds = 0.5 * (Ds + Ds.T)
-        if self.nugget:
-            Ds[np.diag_indices_from(Ds)] += self.nugget
-        # L_21 = C L^{-T}, computed as L^{-1} C^T (one triangular solve).
-        if self.M:
-            Cs = C * s_new[:, None] * self.scale[None, :]
-            L21 = sla.solve_triangular(self.L, Cs.T, lower=True, check_finite=False).T
-        else:
-            L21 = np.zeros((len(dD), 0))
-        # Schur complement D - L_21 L_21^T and its Cholesky factor L_22. Failure means the new
-        # functionals are (numerically) linearly dependent on the selected ones: the
-        # breakdown of the incremental Cholesky update (proposal discarded, s_k returned).
-        S = Ds - L21 @ L21.T
-        try:
-            L22 = sla.cholesky(0.5 * (S + S.T), lower=True, check_finite=True)
-        except (np.linalg.LinAlgError, ValueError) as exc:
-            raise CholeskyBreakdown(f"Schur complement of the {len(dD)} new functionals is not "
-                                    f"positive definite ({exc})") from exc
-        # Squared pivots in (0, 1]: the part of each new functional's (scaled) norm that is
-        # not explained by the functionals before it.
-        pivots = np.diag(L22) ** 2
-        if not np.all(np.isfinite(L22)) or pivots.min() <= self.pivot_tol:
-            raise CholeskyBreakdown(f"squared pivot {pivots.min():.3e} <= pivot_tol = {self.pivot_tol:g}")
+        # Kernel blocks: KXX_block between the new functionals, KX_block between the new and the
+        # selected functionals.
+        KXX_block = assemble_gram(self.kernel, groups)          # also sets the group sizes
+        KX_block = self.cross_block(groups)
+        M, m = self.M, len(KXX_block)
+        # The new rows are computed in the rows M, ..., M + m - 1 of the storage, which are not
+        # part of the state until ``apply`` sets M_k = M + m.
+        self._ensure(M + m)
+        dmm_sq_new = np.zeros(m)
+        for j in range(m):
+            n = M + j                                   # number of functionals before j
+            KX = np.concatenate([KX_block[j], KXX_block[j, :j]])
+            KXX = KXX_block[j, j] + self.nugget
+            C = self._C[:n, :n]
+            # ---- Cholesky update with breakdown detection ----
+            dm = C @ KX
+            dmm_sq = KXX - dm @ dm
+            if (not np.isfinite(dmm_sq)) or dmm_sq <= self.pivot_tol:
+                raise CholeskyBreakdown(f"dmm^2 = {dmm_sq:.3e} <= pivot_tol = {self.pivot_tol:g} "
+                                        f"(new functional {j + 1} of {m})", dmm_sq=float(dmm_sq))
+            dmm = np.sqrt(dmm_sq)
+            cmm = 1.0 / dmm
+            cm = -(C.T @ dm) * cmm
+            self._C[n, :n] = cm
+            self._C[n, n] = cmm
+            dmm_sq_new[j] = dmm_sq
         keys = [k for s in specs for k in s.keys()]
         ftypes = [s.ftype for s in specs for _ in s.comps]
         comps = [int(c) for s in specs for c in s.comps]
         points = [s.point for s in specs for _ in s.comps]
-        return dict(kind="append", C=C, D=D, L21=L21, L22=L22, scale=s_new, keys=keys,
-                    ftypes=ftypes, comps=comps, points=points, min_pivot=float(pivots.min()))
+        return dict(kind="append", KX=KX_block, KXX=KXX_block, C_rows=self._C[M:M + m, :M + m].copy(),
+                    keys=keys, ftypes=ftypes, comps=comps, points=points,
+                    min_pivot=float(dmm_sq_new.min()))
 
     def propose_replace(self, rep):
-        """New row t of L and K for lambda_t <- lambda_t + sum_a lambda_a (Lambda' = T Lambda).
+        """Row t of K and columns of C for lambda_t <- lambda_t + sum_a lambda_a (Lambda' = T Lambda).
 
-        With T = I + sum_a e_t e_a^T: K' = T K T^T and, for the unscaled factor L_u = S^{-1} L,
-        L_u' = T L_u, i.e. the unscaled rows a are added to row t. All other rows of K and L
-        are unchanged, and since every a < t, row t of L_u' stays zero right of t and keeps the
-        diagonal entry of L_u (thesis: "unchanged diagonal"). The scaled row is then
-        renormalized with S_tt' = (K'_tt)^{-1/2}.
+        With T = I + sum_a e_t e_a^T: K' = T K T^T and L' = T L, i.e. the rows a are added to
+        row t of L. Since every a < t, L' stays lower triangular with unchanged diagonal (thesis),
+        so dmm_t^2 = L_tt^2 does not change and no new breakdown can occur. For the inverse factor
+            C' = L'^{-1} = C T^{-1},   T^{-1} = I - sum_a e_t e_a^T,
+        i.e. column t of C is subtracted from the columns a; all other entries are unchanged.
         """
         if self.nugget:
-            raise ValueError("In-place replacement is exact only without a nugget (T (K + eta S^-2) T^T "
+            raise ValueError("In-place replacement is exact only without a nugget (T (K + nugget I) T^T "
                              "is not the nugget-regularized matrix of T K T^T).")
         t = self._row_of[rep.target]
         added = [self._row_of[k] for k in rep.added]
         if any(a >= t for a in added):
             raise ValueError("The added rows must precede the replaced row.")
-        M, L, s = self.M, self.L, self.scale
         rows = [t] + added
-        u = sum(L[r] / s[r] for r in rows)                        # row t of T L_u (unscaled)
         K = self.K
         k_row = K[rows].sum(axis=0)                               # row t of T K
         k_tt = k_row[rows].sum()                                  # (T K T^T)_tt
@@ -379,15 +490,11 @@ class IncrementalGramFactor:
         k_row[t] = k_tt                                           # row t of T K T^T
         if not np.isfinite(k_tt) or k_tt <= 0:
             raise CholeskyBreakdown("nonpositive diagonal entry of the replaced functional")
-        s_t = 1.0 / np.sqrt(k_tt)
-        new_row = s_t * u
-        pivot = new_row[t] ** 2
-        if not np.all(np.isfinite(new_row)) or pivot <= self.pivot_tol:
-            raise CholeskyBreakdown(f"squared pivot {pivot:.3e} <= pivot_tol = {self.pivot_tol:g}")
-        assert np.all(new_row[t + 1:M] == 0.0)
-        return dict(kind="replace", t=t, L_row=new_row, K_row=k_row, scale=s_t, rep=rep,
-                    min_pivot=float(pivot),
-                    old=dict(L_row=L[t].copy(), K_row=K[t].copy(), scale=s[t], key=self.keys[t],
+        C = self.C
+        C_cols = C[:, added] - C[:, [t]]                          # columns a of C T^{-1}
+        return dict(kind="replace", t=t, added=added, C_cols=C_cols, K_row=k_row, rep=rep,
+                    min_pivot=float(1.0 / C[t, t] ** 2),
+                    old=dict(C_cols=C[:, added].copy(), K_row=K[t].copy(), key=self.keys[t],
                              ftype=self.ftypes[t], comp=self.comps[t], pid=self.pids[t]))
 
     def apply(self, prop):
@@ -395,13 +502,10 @@ class IncrementalGramFactor:
         if prop["kind"] == "append":
             M, m = self.M, len(prop["keys"])
             self._ensure(M + m)
-            self._K[M:M + m, :M] = prop["C"]
-            self._K[:M, M:M + m] = prop["C"].T
-            self._K[M:M + m, M:M + m] = prop["D"]
-            self._L[M:M + m, :M] = prop["L21"]
-            self._L[M:M + m, M:M + m] = prop["L22"]
-            self._L[:M, M:M + m] = 0.0
-            self._scale[M:M + m] = prop["scale"]
+            self._K[M:M + m, :M] = prop["KX"]
+            self._K[:M, M:M + m] = prop["KX"].T
+            self._K[M:M + m, M:M + m] = prop["KXX"]
+            self._C[M:M + m, :M + m] = prop["C_rows"]
             for i, key in enumerate(prop["keys"]):
                 self._row_of[key] = M + i
             self.keys += prop["keys"]
@@ -411,10 +515,9 @@ class IncrementalGramFactor:
             self.M = M + m
         else:
             t, rep = prop["t"], prop["rep"]
-            self._L[t, :self.M] = prop["L_row"]
+            self._C[:self.M, prop["added"]] = prop["C_cols"]
             self._K[t, :self.M] = prop["K_row"]
             self._K[:self.M, t] = prop["K_row"]
-            self._scale[t] = prop["scale"]
             del self._row_of[rep.target]
             self._row_of[rep.new_key] = t
             self.keys[t] = rep.new_key
@@ -434,10 +537,9 @@ class IncrementalGramFactor:
             self.M = M
         else:
             t, old, rep = prop["t"], prop["old"], prop["rep"]
-            self._L[t, :self.M] = old["L_row"]
+            self._C[:self.M, prop["added"]] = old["C_cols"]
             self._K[t, :self.M] = old["K_row"]
             self._K[:self.M, t] = old["K_row"]
-            self._scale[t] = old["scale"]
             del self._row_of[rep.new_key]
             self._row_of[old["key"]] = t
             self.keys[t], self.ftypes[t], self.comps[t], self.pids[t] = (
@@ -460,10 +562,8 @@ class IncrementalGramFactor:
         return Ks
 
     def solver(self, perm):
-        """FactorSolver acting in solver order with the factor in selection order."""
-        solver = FactorSolver(np.array(self.L), self.scale.copy(), perm)
-        solver.nugget = self.nugget
-        return solver
+        """FactorSolver acting in solver order with the inverse factor C in selection order."""
+        return FactorSolver(np.array(self.C), perm, nugget=self.nugget)
 
     def groups_in_order(self):
         """One-row FunctionalGroups in selection order (for a direct assembly, e.g. in tests)."""

@@ -25,13 +25,14 @@ Dimitrios Geladaris 12/2026
 
 import numpy as np
 
-from greedy import evaluate_chunked, FunctionalSpec, RecoveryFailed, ZeroApproximation, solver_keys
+from greedy import ExpansionColumns, FunctionalSpec, RecoveryFailed, ZeroApproximation, solver_keys
 from stokes import StokesCollocation, _values
 
 CYCLES = {"componentwise": ("L", "D", "B", "L", "D"),
           "divfree": ("L", "B", "L")}
 
 CONDITION_LABEL = {"L": "momentum", "D": "divergence", "B": "boundary"}
+RESIDUAL_FTYPE = {"L": "L", "D": "D", "B": "V"}     # functional applied to s_k in R_A
 
 
 class StokesGreedyProblem:
@@ -63,6 +64,10 @@ class StokesGreedyProblem:
         self.cycle = tuple(cycle) if cycle is not None else CYCLES[self.kind]
         self.targets = {"L": _values(f_func, self.candidates["L"], d),
                         "B": _values(g_func, self.candidates["B"], d)}
+        # Kernel columns of the residual functionals on each candidate grid against the selected
+        # functionals (G of the Forschungsarbeit f-greedy): L u at Omega_{G,L}, div u at Omega_{G,D},
+        # u at Omega_{G,B}.
+        self.columns = {c: ExpansionColumns(kernel, RESIDUAL_FTYPE[c], X) for c, X in self.candidates.items()}
 
     def propose(self, cond, idx, selected):
         """Functionals added by selecting candidate ``idx`` of ``cond`` and their number:
@@ -102,17 +107,21 @@ class StokesGreedyProblem:
         return ZeroApproximation(self.d)
 
     def residuals(self, approx, cond):
-        """Pointwise residual R_A[approx] on all candidates of ``cond`` (Remark "Stokes and Burgers")."""
+        """Pointwise residual R_A[approx] on all candidates of ``cond`` (Remark "Stokes and Burgers").
+
+        The values of the fitted expansion are G alpha with the stored kernel columns
+        (ExpansionColumns): only the columns of newly selected functionals are evaluated.
+        """
         X = self.candidates[cond]
         if len(X) == 0:
             return np.zeros(0)
-        if cond == "L":
-            # R_L = ||-nu Delta u + grad p - f||_2
-            r = evaluate_chunked(approx.momentum, X).reshape(len(X), self.d) - self.targets["L"]
-            return np.linalg.norm(r, axis=1)
+        if isinstance(approx, ZeroApproximation):
+            values = np.zeros(len(X) * (1 if cond == "D" else self.d))
+        else:
+            values = self.columns[cond].apply(approx)
         if cond == "D":
             # R_D = |div u|
-            return np.abs(evaluate_chunked(approx.divergence, X).ravel())
-        # R_B = ||u - g||_2
-        r = evaluate_chunked(approx.velocity, X).reshape(len(X), self.d) - self.targets["B"]
+            return np.abs(values)
+        # R_L = ||-nu Delta u + grad p - f||_2,  R_B = ||u - g||_2
+        r = values.reshape(len(X), self.d) - self.targets[cond]
         return np.linalg.norm(r, axis=1)

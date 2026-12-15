@@ -32,8 +32,9 @@ Structure
    Functionals, points and components are selected exclusively through
    kernels.VelocityPressureKernel.block.
 2. SPDSolver: Cholesky factorization of K_Lambda (merit, final coefficients) and of
-   A K_Lambda A^T (Gauss--Newton step). FactorSolver: the same interface for a factor that
-   already exists in another ordering (the incremental factor of the greedy methods).
+   A K_Lambda A^T (Gauss--Newton step). FactorSolver: the same interface for an inverse
+   Cholesky factor that already exists in another ordering (the incremental factor of the
+   greedy methods).
 3. ReducedRecoveryProblem: rho, Phi, A K_Lambda A^T and z~_GN (Section
    sec:abstract_non_linear_recovery). Problem classes supply p~ and J_p~, e.g.
    navier_stokes.NavierStokesRecovery with p~ = P~ (eq. ns_reduced_recovery).
@@ -222,45 +223,42 @@ class SPDSolver:
 
 
 class FactorSolver(SPDSolver):
-    """SPDSolver built from an existing scaled Cholesky factor, possibly in another ordering.
+    """SPDSolver built from an existing inverse Cholesky factor, possibly in another ordering.
 
-    Used by the greedy methods (src/greedy.py), which extend the factor of K_Lambda row by row
-    in selection order instead of refactorizing it. The factor satisfies
-        S_f K_f S_f = L L^T,   S_f = diag(scale),
-    where K_f is K_Lambda in *factor order*. The solver classes (StokesCollocation,
-    NavierStokesRecovery) group the functionals by type (solver order). ``perm`` maps the two:
+    Used by the greedy methods (src/greedy.py), which extend the inverse Cholesky factor of
+    K_Lambda row by row in selection order instead of factorizing K_Lambda (as the f-greedy of the
+    Forschungsarbeit). The factor satisfies
+        K_f + nugget I = L L^T,   C = L^{-1},   (K_f + nugget I)^{-1} = C^T C,
+    where K_f is K_Lambda in *factor order* (no scaling; the nugget is absolute, unlike
+    SPDSolver). The solver classes (StokesCollocation, NavierStokesRecovery) group the
+    functionals by type (solver order). ``perm`` maps the two:
         b_factor = b_solver[perm],   i.e. factor row f is the solver functional perm[f].
     solve and inv_quadratic take and return vectors in solver order, exactly as SPDSolver
     does for the matrix K_solver = K_f permuted back.
     """
 
-    def __init__(self, L, scale, perm=None):
-        self.L = np.asarray(L, dtype=float)
-        self.n = self.L.shape[0]
-        self.scale_factor = np.asarray(scale, dtype=float)
+    def __init__(self, C, perm=None, nugget=0.0):
+        self.C = np.asarray(C, dtype=float)
+        self.n = self.C.shape[0]
         self.perm = np.arange(self.n) if perm is None else np.asarray(perm, dtype=int)
-        if self.scale_factor.shape != (self.n,) or self.perm.shape != (self.n,):
-            raise ValueError("L, scale and perm must have matching sizes.")
-        # scale in solver order (attribute of SPDSolver, kept for callers that read it)
-        self.scale = np.empty(self.n)
-        self.scale[self.perm] = self.scale_factor
-        self.nugget = 0.0
-        dL = np.diag(self.L)
-        self.cond_estimate = float((dL.max() / dL.min()) ** 2) if self.n else 1.0
+        if self.perm.shape != (self.n,):
+            raise ValueError("C and perm must have matching sizes.")
+        self.nugget = float(nugget)
+        # diag(L) = 1 / diag(C): the lower bound of SPDSolver, here for the unscaled matrix.
+        dC = np.diag(self.C)
+        self.cond_estimate = float((dC.max() / dC.min()) ** 2) if self.n else 1.0
 
     def solve(self, b):
+        """K^{-1} b = C^T (C b) (alpha = C^T C rhs in the Forschungsarbeit)."""
         b = np.asarray(b, dtype=float)
-        bf = b[self.perm]
-        sb = self.scale_factor[:, None] * bf if b.ndim == 2 else self.scale_factor * bf
-        x = sla.cho_solve((self.L, True), sb, check_finite=False)
-        x = self.scale_factor[:, None] * x if b.ndim == 2 else self.scale_factor * x
+        x = self.C.T @ (self.C @ b[self.perm])
         out = np.empty_like(x)
         out[self.perm] = x
         return out
 
     def inv_quadratic(self, b):
-        bf = np.asarray(b, dtype=float)[self.perm]
-        w = sla.solve_triangular(self.L, self.scale_factor * bf, lower=True, check_finite=False)
+        """b^T K^{-1} b = ||C b||_2^2."""
+        w = self.C @ np.asarray(b, dtype=float)[self.perm]
         return float(w @ w)
 
 

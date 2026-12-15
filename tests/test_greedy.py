@@ -2,13 +2,14 @@
 
 import numpy as np
 import pytest
+import scipy.linalg as sla
 
 import grids  # noqa: E402
 import kernels as K  # noqa: E402
-from greedy import CyclicGreedy, IncrementalGramFactor, solver_keys  # noqa: E402
+from greedy import CyclicGreedy, ExpansionColumns, IncrementalGramFactor, solver_keys  # noqa: E402
 from navier_stokes import NavierStokesRecovery  # noqa: E402
 from navier_stokes_greedy import NavierStokesGreedyProblem  # noqa: E402
-from optimal_recovery import FactorSolver, SPDSolver, assemble_gram  # noqa: E402
+from optimal_recovery import FactorSolver, FunctionalGroup, SPDSolver, assemble_gram, setup_groups  # noqa: E402
 from stokes import StokesCollocation  # noqa: E402
 from stokes_greedy import StokesGreedyProblem  # noqa: E402
 
@@ -72,13 +73,28 @@ CASES = {
 }
 
 
+def inverse_factor(K, nugget=0.0):
+    """C = L^{-1} for K + nugget I = L L^T (direct factorization and inversion)."""
+    L = sla.cholesky(K + nugget * np.eye(len(K)), lower=True)
+    return sla.solve_triangular(L, np.eye(len(K)), lower=True)
+
+
 def assert_factor_matches_direct(factor, rtol=1e-8):
-    """K and L in selection order agree with a direct assembly and factorization."""
+    """K and the inverse factor C in selection order agree with a direct assembly and factorization.
+
+    Both inverse factors carry a round-off error that grows with cond(K). So C is checked by the
+    residual C (K + nugget I) C^T - I, which must be as small as for the direct inverse factor,
+    and entrywise with a tolerance of rtol or eps * cond(K).
+    """
     K_direct = assemble_gram(factor.kernel, factor.groups_in_order())
     scale = np.max(np.abs(K_direct))
     assert np.allclose(factor.K, K_direct, rtol=0, atol=1e-11 * scale)
-    L_direct = SPDSolver(K_direct).L
-    assert np.allclose(factor.L, L_direct, rtol=0, atol=rtol * max(1.0, np.abs(L_direct).max()))
+    Kn = K_direct + factor.nugget * np.eye(len(K_direct))
+    C_direct = inverse_factor(K_direct, factor.nugget)
+    residual = lambda C: np.abs(C @ Kn @ C.T - np.eye(len(Kn))).max()
+    assert residual(factor.C) <= 10 * max(residual(C_direct), 1e-12)
+    err = np.abs(factor.C - C_direct).max() / max(1.0, np.abs(C_direct).max())
+    assert err <= max(rtol, 1e-14 * np.linalg.cond(Kn))
 
 
 def existing_solver(problem, selected):
@@ -137,8 +153,7 @@ def test_factor_solver_permutation_matches_spd_solver():
     Ks = np.empty_like(Kf)
     Ks[np.ix_(perm, perm)] = Kf                # solver order
     ref = SPDSolver(Ks)
-    fac = SPDSolver(Kf)
-    fs = FactorSolver(fac.L, fac.scale, perm)
+    fs = FactorSolver(inverse_factor(Kf), perm)
     b = rng.standard_normal(9)
     assert np.allclose(fs.solve(b), ref.solve(b))
     assert np.isclose(fs.inv_quadratic(b), ref.inv_quadratic(b))
@@ -152,11 +167,11 @@ def test_append_then_undo_restores_the_factor():
     for c, i in [("B", 3), ("Lt", 5), ("B0", 2)]:
         assert g.select(c, i)[0] == "ok"
     F = g.factor
-    K0, L0, keys0 = F.K.copy(), F.L.copy(), list(F.keys)
+    K0, C0, keys0 = F.K.copy(), F.C.copy(), list(F.keys)
     change, _ = problem.propose("Lt", 9, g.selected)
     prop = F.apply(F.propose_append(change))
     F.undo(prop)
-    assert F.keys == keys0 and np.array_equal(F.K, K0) and np.array_equal(F.L, L0)
+    assert F.keys == keys0 and np.array_equal(F.K, K0) and np.array_equal(F.C, C0)
 
 
 # ---------------------------------------------------------------------------
@@ -321,9 +336,130 @@ def test_factor_with_nugget_matches_spd_solver():
     result = CyclicGreedy(problem, "fgreedy", M_max=60).run()
     F = result.factor
     K_direct = assemble_gram(F.kernel, F.groups_in_order())
-    assert np.allclose(F.L, SPDSolver(K_direct, nugget=1e-6).L, atol=1e-8)
+    C_direct = inverse_factor(K_direct, 1e-6)
+    assert np.allclose(F.C, C_direct, atol=1e-8 * np.abs(C_direct).max())
     p = ns_problem("diagonal")
     p.nugget = 1e-6
     g = _start(p)
     with pytest.raises(ValueError):
         g.select("D", g.selected["Lt"][0])
+
+
+# ---------------------------------------------------------------------------
+# Stored kernel columns of the residuals (ExpansionColumns)
+# ---------------------------------------------------------------------------
+def direct_residuals(problem, approx, cond):
+    """R_A[approx] from a new evaluation of the expansion (no stored columns)."""
+    X = problem.candidates[cond]
+    if cond in ("L", "Lt"):
+        f = approx.nonlinear_momentum(X) if cond == "Lt" else approx.momentum(X)
+        return np.linalg.norm(f - problem.targets[cond], axis=1)
+    if cond == "D":
+        return np.abs(approx.divergence(X))
+    return np.linalg.norm(approx.velocity(X) - problem.targets[cond], axis=1)
+
+
+def run_and_compare(problem, method, steps, check):
+    """Run the greedy step by step and call check(greedy) after every accepted step."""
+    greedy = CyclicGreedy(problem, method, M_max=10 ** 4)
+    for _ in range(steps):
+        entry = greedy.next_entry()
+        if entry is None or greedy.select(entry[1], entry[2])[0] != "ok":
+            break
+        greedy.position = (entry[0] + 1) % len(greedy.cycle)
+        check(greedy)
+    return greedy
+
+
+STORED_CASES = ["stokes_diagonal", "stokes_divfree", "ns_diagonal", "ns_divfree", "burgers"]
+
+
+@pytest.mark.parametrize("method", ["fgreedy", "geometric"])
+@pytest.mark.parametrize("case", STORED_CASES)
+def test_residuals_from_stored_columns_match_direct_evaluation(case, method):
+    """R_A[s_k] from the stored columns (G alpha) equals a new evaluation of s_k at every step."""
+    problem = CASES[case]()
+
+    def check(greedy):
+        for cond in problem.candidates:
+            direct = direct_residuals(problem, greedy.approx, cond)
+            stored = problem.residuals(greedy.approx, cond)
+            assert np.allclose(stored, direct, rtol=1e-10, atol=1e-10 * max(1.0, np.abs(direct).max()))
+
+    greedy = run_and_compare(problem, method, 25, check)
+    assert greedy.k >= 10
+
+
+def test_ns_warm_start_from_stored_columns_matches_free_values():
+    """Lambda~_k(s_{k-1}) from the stored columns equals free_values of s_{k-1} evaluated directly."""
+    problem = CASES["ns_diagonal"]()
+    previous = [None]
+    checked = []
+
+    def check(greedy):
+        model = greedy.approx
+        if previous[0] is not None:
+            assert np.allclose(model.warm_start, model.free_values(previous[0]), rtol=1e-10, atol=1e-10)
+            checked.append(True)
+        previous[0] = model
+
+    run_and_compare(problem, "fgreedy", 25, check)
+    assert len(checked) >= 10
+
+
+def test_replacement_run_keeps_stored_residuals_exact():
+    """A componentwise Navier--Stokes run with replacements (divergence at a momentum point)."""
+    XL, XB, X0 = grids.space_time_cylinder([0, 0], [1, 1], 6, 3, 1.0)
+    problem = NavierStokesGreedyProblem(make_kernel("diagonal"), zeros(2), tg_u, tg_u, XL, XB, X0,
+                                        cycle=("Lt", "D", "B", "B0"))
+    replaced = []
+
+    def check(greedy):
+        replaced.append(greedy.records[-1]["replaced"])
+        for cond in problem.candidates:
+            direct = direct_residuals(problem, greedy.approx, cond)
+            assert np.allclose(problem.residuals(greedy.approx, cond), direct, rtol=1e-10,
+                               atol=1e-10 * max(1.0, np.abs(direct).max()))
+
+    run_and_compare(problem, "geometric", 40, check)
+    assert any(replaced)
+
+
+def test_column_memory_limit_falls_back_to_direct_evaluation():
+    """Beyond column_memory the stores are freed and the residuals are evaluated directly."""
+    XL, XB, X0 = grids.space_time_cylinder([0, 0], [1, 1], 6, 3, 1.0)
+    problem = NavierStokesGreedyProblem(make_kernel("divfree"), zeros(2), tg_u, tg_u, XL, XB, X0,
+                                        column_memory=200_000)
+
+    def check(greedy):
+        for cond in problem.candidates:
+            direct = direct_residuals(problem, greedy.approx, cond)
+            assert np.allclose(problem.residuals(greedy.approx, cond), direct, rtol=1e-10,
+                               atol=1e-10 * max(1.0, np.abs(direct).max()))
+        for store in problem.columns.values():
+            assert store.direct or store.nbytes <= store.max_bytes
+
+    run_and_compare(problem, "fgreedy", 30, check)
+    assert all(store.direct for store in problem.columns.values())
+
+
+def test_expansion_columns_drop_stale_columns():
+    """Changed, removed or masked points of a group give the columns of the new group."""
+    ker = make_kernel("diagonal", time=False, nu=1.0)
+    X = grids.box_interior_grid([0, 0], [1, 1], 6)
+    cols = ExpansionColumns(ker, "L", X)
+    rng = np.random.default_rng(0)
+
+    def model(points, mask=None):
+        g = FunctionalGroup("V", points, "B", mask=mask)
+        setup_groups(ker, [g])
+        m = type("M", (), {})()
+        m.groups, m.coeffs = [g], rng.standard_normal(g.size)
+        return m
+
+    P = rng.random((6, 2))
+    masks = np.array([[True, False], [True, True], [False, True]])
+    for m in (model(P[:3]), model(P[:5]), model(P[[0, 1, 4]]), model(P[:2]),
+              model(P[:3], masks), model(P[:3])):
+        direct = ker.block("L", X, "V", m.groups[0].points, col_mask=m.groups[0].mask) @ m.coeffs
+        assert np.allclose(cols.apply(m), direct, rtol=1e-13, atol=1e-13)

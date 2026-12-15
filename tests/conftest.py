@@ -4,7 +4,7 @@ import sys
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Method code, shared example modules, and the full-collocation and greedy experiment folders.
 for sub in ("src", os.path.join("examples", "common"), os.path.join("examples", "collocation"),
-            os.path.join("examples", "greedy")):
+            os.path.join("examples", "greedy"), os.path.join("examples", "greedy", "stokes")):
     p = os.path.join(_ROOT, sub)
     if p not in sys.path:
         sys.path.insert(0, p)
