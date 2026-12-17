@@ -30,19 +30,56 @@ family = "Gaussian"              # generator family: "Gaussian" or "Matern" (spa
 rules = ("fgreedy",)   # selection rules to run and compare (one or both)
 
 # Kernel shape parameters (eps_u, eps_t) of phi_u(eps_u |x|), psi(eps_t |t|).
-# NOT TUNED YET for the greedy: Gaussian = the paper's sigma = (1/20, 1/3); Matern = the values of
-# examples/collocation/burgers/burgers_chen.py. Replace them by a scan for the chosen M_max and candidate
-# grid, as for the Stokes experiment.
+# Gaussian: chosen by the search with validation set below (f-greedy, M_max = 3200, 80 x 60
+# candidates; before: (25, 6), the paper's sigma = (1/20, 1/3), which breaks down at M = 2973).
+# Matern: NOT TUNED YET, the values of examples/collocation/burgers/burgers_chen.py.
 shape_parameters = {
-    "Gaussian": (25.0, 6.0),
+    "Gaussian": (20.0, 9.0),
     "Matern":   (10.0, 8.0),
 }
 eps_u, eps_t = shape_parameters[family]
 
+# Optional: choose (eps_u, eps_t) by the search of the thesis instead of the table above: the
+# greedy with search_rule is run for every pair of search_grid, Cholesky breakdowns and failed
+# recoveries are excluded, and the pair with the smallest final validation residual Res_V is used
+# (src/shape_parameters.py): the residuals R_A of the final s_k at random points off the candidate
+# grid (validation: n_interior in (0, 1] x (-1, 1), n_boundary on x = +-1, n_initial on t = 0;
+# shape_parameters.validation_points). validation = None: smallest training residual Res on the
+# candidate grid instead, which is NOT RELIABLE HERE: narrow kernels (eps_u ~ 1/h ~ 40) satisfy the
+# equation at the candidates but not in between (overfitting to the grid). The search is stored in
+# output/shape_search/ and reused (5-15 min per pair at M_max = 3200).
+# Gaussian search (12/2026; f-greedy, M_max = 3200, 80 x 60 candidates). Err_u is the test error
+# (not used by the search); "breakdown" = excluded:
+#   (eps_u, eps_t)  termination  M     Res     Res_V    Err_u
+#   (15,  6)        breakdown    1588  7.8e-1  6.3e-1   2.4e-2
+#   (15,  9)        breakdown    2325  4.7e-1  7.8e-1   1.8e-2
+#   (15, 12)        breakdown    2784  7.0e-1  7.9e-1   2.6e-2
+#   (20,  6)        breakdown    2565  3.1e-1  6.5e-1   5.0e-3
+#   (20,  9)        M_max        3198  3.4e-1  8.5e-1   8.6e-3   <- smallest Res_V (chosen)
+#   (20, 12)        M_max        3199  1.4e+0  1.6e+0   6.1e-2
+#   (25,  6)        breakdown    2973  1.3e-1  1.7e+0   3.4e-3
+#   (25,  9)        M_max        3198  1.2e+0  2.1e+0   4.1e-2
+#   (25, 12)        M_max        3199  3.6e+0  3.4e+0   1.6e-1
+#   (30,  6)        M_max        3199  1.0e-1  3.0e+0   2.3e-2
+#   (30,  9)        M_max        3200  1.9e+0  3.4e+0   8.3e-2
+#   (30, 12)        M_max        3199  4.3e+0  5.7e+0   1.9e-1
+#   (40,  6)        M_max        3199  8.2e-2  7.8e+0   8.1e-1   <- smallest Res (wrong solution)
+#   (40,  9)        M_max        3200  1.0e-1  1.0e+1   8.6e-1
+#   (40, 12)        M_max        3199  1.6e-1  1.2e+1   8.7e-1
+# eps_t = 4 (search without validation): every eps_u <= 30 broke down; (40, 4) reached M_max with
+# Res 1.7e-3 but Err_u 0.75. Matern: not searched yet (no stored search).
+optimize_parameters = False
+search_rule = "fgreedy"
+validation = dict(n_interior=2000, n_boundary=200, n_initial=200, seed=1)
+search_grid = {
+    "Gaussian": dict(u=[15.0, 20.0, 25.0, 30.0, 40.0], t=[6.0, 9.0, 12.0]),
+    "Matern":   dict(u=[5.0, 10.0, 15.0, 20.0], t=[4.0, 8.0, 12.0]),
+}[family]
+
 n_space = 80             # candidate points on [-1, 1] (x = +-1 included; h = 2/(n_space-1))
 n_time = 60              # candidate time levels t_k = k / n_time, k = 1..n_time
                          # -> 78 x 60 momentum + 2 x 60 boundary + 80 initial candidates
-M_max = 3000             # maximal number of scalar functionals (3 per momentum point, 1 otherwise).
+M_max = 3200             # maximal number of scalar functionals (3 per momentum point, 1 otherwise).
                          # Chen et al. count points: M with M_Omega = 5/6 M interior points carrying
                          # u, u_x, u_xx (u_t eliminated), i.e. 3 M_Omega + (M - M_Omega) = 8/3 M
                          # functionals. Table 2: M = 600 / 1200 / 2400 / 4800
@@ -72,6 +109,11 @@ problem = BurgersSine()
 
 
 if __name__ == "__main__":
+    if optimize_parameters:
+        eps_u, eps_t = model.search_parameters(
+            problem, nu, family, search_grid, n_space, n_time, M_max, rule=search_rule, eps_G=eps_G,
+            pivot_tol=pivot_tol, gn_options=gn_options, nugget=nugget, validation=validation,
+            cache_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "shape_search"))
     title = f"Burgers, nu = {nu:g}: {family}, eps_u = {eps_u:g}, eps_t = {eps_t:g}"
     print(f"{title}\ncandidate grid {n_space} x {n_time}, M_max = {M_max}, test mesh {n_test} x {n_test_t}")
 

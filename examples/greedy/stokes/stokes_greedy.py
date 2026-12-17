@@ -30,29 +30,57 @@ family = "Gaussian"              # generator family: "Gaussian" or "Matern" (vel
 rules = ("fgreedy", "geometric")   # selection rules to run and compare (one or both)
 
 # Kernel shape parameters (eps_u, eps_p) of phi_u(eps_u r), phi_p(eps_p r), for M_max = 300 and
-# n_grid = 70 (other M_max / n_grid need a new search). Selected by a scan over (eps_u, eps_p):
-# among the pairs for which the f-greedy reaches M_max without a Cholesky breakdown (for that eps_p
-# and every larger eps_u), the one with the smallest Err_u + Err_p. Final f-greedy test errors
-# (single-threaded BLAS; with multithreaded BLAS round-off changes them by a few percent):
-#   Gaussian DIAG (1.8, 2.0)   Err_u 3.9e-6  Err_p 3.7e-5     [previously (2.2, 0.8): 1.8e-5, 2.3e-4]
-#   Gaussian DIFF (2.6, 1.8)   Err_u 6.7e-6  Err_p 5.3e-5     [previously (2.8, 1.3): ~2e-5,  ~3e-4]
-#   Gaussian DIV  (3.0, 2.2)   Err_u 7.7e-6  Err_p 7.8e-5
-#   Matern   DIAG (0.3, 0.9)   Err_u 4.3e-4  Err_p 4.4e-3
-#   Matern   DIFF (0.8, 2.6)   Err_u 4.7e-4  Err_p 5.1e-3
-#   Matern   DIV  (0.8, 1.5)   Err_u 5.2e-4  Err_p 3.7e-3
-# These pairs lie at the breakdown boundary (neighbouring pairs may break down at M ~ 290). The
-# geometric greedy breaks down earlier; pairs for which both rules reach M_max (Gaussian):
-#   DIAG (2.1, 2.4), DIFF (2.7, 2.4), DIV (3.2, 2.6)   (Matern: the pairs below reach M_max with both rules).
-# Matern: a small eps_p is not better (eps_p <= 0.3 gives Err_p ~ 0.1).
+# n_grid = 70 (other M_max / n_grid need a new search). Chosen by the search of the thesis
+# (src/shape_parameters.py): smallest final training residual Res of the f-greedy, Cholesky
+# breakdowns excluded; first a coarse grid (Gaussian eps_u = 0.6:0.2:5, eps_p = 0.4:0.2:5;
+# Matern eps_u = 0.1:0.1:3, eps_p = 0.2:0.2:4), then the finer grid search_grid below around its
+# minimizer. Final f-greedy Res and test errors (single-threaded BLAS; with multithreaded BLAS
+# round-off changes them by a few percent), and the former values chosen by the test errors:
+#                  (eps_u, eps_p)  Res      Err_u   Err_p      [by Err_u + Err_p: pair, Err_u, Err_p]
+#   Gaussian DIAG  (1.75, 1.75)    1.8e-2   2.7e-6  4.0e-5     [(1.8, 2.0)  3.9e-6  3.7e-5]
+#   Gaussian DIFF  (2.3, 2.6)      5.0e-2   6.3e-6  6.3e-5     [(2.6, 1.8)  6.7e-6  5.3e-5]
+#   Gaussian DIV   (3.1, 1.8)      7.2e-2   5.2e-6  8.3e-5     [(3.0, 2.2)  7.7e-6  7.8e-5]
+#   Matern   DIAG  (0.3, 0.9)      9.0e-1   4.3e-4  4.4e-3     [the same]
+#   Matern   DIFF  (0.8, 4.4)      7.9e-1   3.6e-4  5.6e-3     [(0.8, 2.6)  4.7e-4  5.1e-3]
+#   Matern   DIV   (0.7, 1.8)      7.0e-1   3.5e-4  5.8e-3     [(0.8, 1.5)  5.2e-4  3.7e-3]
+# These pairs lie at the breakdown boundary (neighbouring pairs may break down before M_max). The
+# geometric greedy breaks down earlier with the Gaussian pairs (M = 259 / 272 / 290); the same search
+# with search_rule = "geometric" (coarse Gaussian grid) gives DIAG (2.0, 2.2), DIFF (2.6, 2.4),
+# DIV (3.4, 1.2) with Res 0.50 / 0.73 / 0.84 and Err_u 2.0e-5 / 2.7e-5 / 2.9e-5. Formerly chosen
+# by the test errors for both rules: DIAG (2.1, 2.4), DIFF (2.7, 2.4), DIV (3.2, 2.6).
+# Matern: the pairs above reach M_max with both rules.
 shape_parameters = {
-    ("Gaussian", "DIAG"): (1.8, 2.0),
-    ("Gaussian", "DIFF"): (2.6, 1.8),
-    ("Gaussian", "DIV"):  (3.0, 2.2),
+    ("Gaussian", "DIAG"): (1.75, 1.75),
+    ("Gaussian", "DIFF"): (2.3, 2.6),
+    ("Gaussian", "DIV"):  (3.1, 1.8),
     ("Matern",   "DIAG"): (0.3, 0.9),
-    ("Matern",   "DIFF"): (0.8, 2.6),
-    ("Matern",   "DIV"):  (0.8, 1.5),
+    ("Matern",   "DIFF"): (0.8, 4.4),
+    ("Matern",   "DIV"):  (0.7, 1.8),
 }
 eps_u, eps_p = shape_parameters[family, kernel]
+
+# Optional: choose (eps_u, eps_p) by the search instead of the table above: the greedy with
+# search_rule is run for every pair of search_grid and the pair with the smallest final training
+# residual Res (for this M_max and n_grid) is used, Cholesky breakdowns excluded
+# (src/shape_parameters.py). The search is stored in output/shape_search/ and reused; the stored
+# searches of the fine grids below give the table above.
+optimize_parameters = False
+search_rule = "fgreedy"
+
+
+def grid(a, b, h):
+    """a, a + h, ..., b (rounded, so that the grid matches a stored search)."""
+    return [round(a + h * i, 3) for i in range(int(round((b - a) / h)) + 1)]
+
+
+search_grid = {
+    ("Gaussian", "DIAG"): dict(u=grid(1.5, 2.1, 0.05), p=grid(1.5, 2.4, 0.05)),
+    ("Gaussian", "DIFF"): dict(u=grid(2.1, 2.8, 0.05), p=grid(1.4, 3.2, 0.1)),
+    ("Gaussian", "DIV"):  dict(u=grid(2.85, 3.5, 0.05), p=grid(1.0, 2.4, 0.1)),
+    ("Matern",   "DIAG"): dict(u=grid(0.2, 0.5, 0.025), p=grid(0.6, 1.8, 0.1)),
+    ("Matern",   "DIFF"): dict(u=grid(0.75, 1.0, 0.05), p=grid(2.4, 6.0, 0.2)),
+    ("Matern",   "DIV"):  dict(u=grid(0.55, 0.95, 0.05), p=grid(1.2, 3.4, 0.1)),
+}[family, kernel]
 
 # Matern Sobolev orders of phi_u, phi_p (unused for Gaussian): 3.5, except DIFF, which needs
 # a C^6 generator (Delta^2 Phi_diff) and uses 4.5.
@@ -69,13 +97,18 @@ n_plot = 121             # plot grid for the solution fields
 verbose = False          # print the errors every monitor_every steps
 
 # Optional: save the figures to output/experiments/<name>_*.{pdf,png} instead of showing them.
-save_figures = False
+save_figures = True
 # =========================================================================
 
 problem = StokesPolynomial()
 
 
 if __name__ == "__main__":
+    if optimize_parameters:
+        eps_u, eps_p = model.search_parameters(
+            problem, kernel, family, search_grid, n_grid, M_max, rule=search_rule, eps_G=eps_G,
+            pivot_tol=pivot_tol,
+            cache_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "shape_search"))
     tau = f", tau_u = {tau_u:g}, tau_p = {tau_p:g}" if family == "Matern" else ""
     title = f"{kernel}: {family}{tau}, eps_u = {eps_u:g}, eps_p = {eps_p:g}"
     print(f"{title}\ncandidate grid {n_grid}^2, M_max = {M_max}, test mesh {n_test}^2")

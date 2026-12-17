@@ -16,9 +16,11 @@ Generators (kernels.make_profile): Gaussian, or Matern of the minimal order (d+5
 for both phi_u and psi.
 Every recovery is Gauss--Newton started at Lambda~_k(s_{k-1}) (NavierStokesGreedyProblem.recover).
 
-This file only wires up the existing code in src/ (kernels, NavierStokesGreedyProblem, CyclicGreedy).
+This file only wires up the existing code in src/ (kernels, NavierStokesGreedyProblem, CyclicGreedy,
+shape_parameters for the optional shape-parameter search).
 """
 
+import os
 from time import perf_counter
 
 import matplotlib.pyplot as plt
@@ -27,6 +29,7 @@ import numpy as np
 import grids
 import kernels as K
 import plot_style as ps
+import shape_parameters as SP
 from error_measures import TestSet, relative_or_absolute, test_norm
 from greedy import CyclicGreedy, ExpansionColumns, ZeroApproximation, evaluate_chunked
 from navier_stokes_greedy import NavierStokesGreedyProblem
@@ -147,6 +150,42 @@ def solve(problem, nu, rule, family, eps_u, eps_t, n_space, n_time, M_max, eps_G
     if result.termination in ("cholesky_breakdown", "recovery_failed"):
         print(f"     {result.message}")
     return result
+
+
+def search_parameters(problem, nu, family, grid, n_space, n_time, M_max, rule="fgreedy", eps_G=1e-6,
+                      pivot_tol=1e-12, gn_options=None, nugget=0.0, validation=None, cache_dir=None):
+    """Shape parameters (eps_u, eps_t) chosen by the search of the thesis (shape_parameters.py):
+    the greedy with ``rule`` is run for every pair of grid["u"] x grid["t"], and the pair with the
+    smallest final training residual Res is returned (Cholesky breakdowns and failed recoveries
+    excluded). With ``validation`` = dict(n_interior, n_boundary, n_initial, seed) the pair with the
+    smallest validation residual Res_V is returned instead: the residuals of the final s_k on random
+    points off the candidate grid (shape_parameters.validation_points). With ``cache_dir`` the search
+    is stored as <cache_dir>/<family>_nu<nu>_<rule>_n<n_space>x<n_time>_M<M_max>[_val].json and
+    reused for the same settings."""
+    XL, XB, XB0 = candidate_grids(problem, n_space, n_time)
+    make_validation = None
+    if validation is not None:
+        d = problem.domain
+        VL, VB, VB0 = SP.validation_points([d["x_min"]], [d["x_max"]], t_min=d["t_min"], t_max=d["t_max"],
+                                           **validation)
+        make_validation = lambda k: NavierStokesGreedyProblem(k, problem.zero, problem.zero, problem.u0_func,
+                                                              VL, VB, VB0, column_memory=0)
+    cache = None
+    if cache_dir is not None:
+        cache = os.path.join(cache_dir, f"{family}_nu{nu:g}_{rule}_n{n_space}x{n_time}_M{M_max}"
+                                        f"{'' if validation is None else '_val'}.json")
+    choice = SP.resolve_kernel(
+        SP.KernelSpec("scalar", family, search=grid), 1, nu, pressure=False,
+        make_problem=lambda k: NavierStokesGreedyProblem(k, problem.zero, problem.zero, problem.u0_func,
+                                                         XL, XB, XB0, gn_options=gn_options, nugget=nugget),
+        M_max=M_max, rule=rule, eps_G=eps_G, greedy_options=dict(pivot_tol=pivot_tol), cache=cache,
+        cache_key=dict(problem=type(problem).__name__, n_space=n_space, n_time=n_time,
+                       gn_options=gn_options, nugget=nugget),
+        build_kernel=lambda eps: build_kernel(family, eps["u"], eps["t"], nu),
+        make_validation=make_validation, validation_key=validation)
+    print(choice.search.table())
+    print(choice.describe())
+    return choice.eps["u"], choice.eps["t"]
 
 
 def gn_iterations(res):

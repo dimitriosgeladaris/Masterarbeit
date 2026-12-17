@@ -14,9 +14,11 @@ Velocity kernels W (joint kernel diag(W, phi_p), thesis eq. stokes_joint_kernel)
     DIV   W = Phi_div[phi]      kernels.DivergenceFreeVelocityKernel; divergence-free
 Cycles (stokes_greedy.CYCLES): DIAG (L, D, B, L, D), DIFF/DIV (L, B, L).
 
-This file only wires up the existing code in src/ (kernels, StokesGreedyProblem, CyclicGreedy).
+This file only wires up the existing code in src/ (kernels, StokesGreedyProblem, CyclicGreedy,
+shape_parameters for the optional shape-parameter search).
 """
 
+import os
 from time import perf_counter
 
 import matplotlib.pyplot as plt
@@ -26,6 +28,7 @@ import differential_kernel as DK
 import grids
 import kernels as K
 import plot_style as ps
+import shape_parameters as SP
 from error_measures import TestSet, mean_free, relative_or_absolute, test_norm
 from greedy import CyclicGreedy, ExpansionColumns, ZeroApproximation, evaluate_chunked
 from stokes_greedy import StokesGreedyProblem
@@ -152,6 +155,29 @@ def solve(problem, rule, kernel, family, eps_u, eps_p, tau_u, tau_p, n_grid, M_m
     return result
 
 
+def search_parameters(problem, kernel, family, grid, n_grid, M_max, rule="fgreedy", eps_G=1e-6,
+                      pivot_tol=1e-12, cache_dir=None):
+    """Shape parameters (eps_u, eps_p) chosen by the search of the thesis (shape_parameters.py):
+    the greedy with ``rule`` is run for every pair of grid["u"] x grid["p"], and the pair with the
+    smallest final training residual Res is returned (Cholesky breakdowns excluded). With
+    ``cache_dir`` the search is stored as <cache_dir>/<kernel>_<family>_<rule>_n<n_grid>_M<M_max>.json
+    and reused for the same settings."""
+    tau_u, tau_p = matern_orders(kernel)
+    XL, XB = problem.collocation_points(n_grid)
+    cache = None
+    if cache_dir is not None:
+        cache = os.path.join(cache_dir, f"{kernel}_{family}_{rule}_n{n_grid}_M{M_max}.json")
+    choice = SP.resolve_kernel(
+        SP.KernelSpec(kernel, family, search=grid), 2, problem.nu, time=False,
+        make_problem=lambda k: StokesGreedyProblem(k, problem.f_func, problem.u_exact, XL, XB),
+        M_max=M_max, rule=rule, eps_G=eps_G, greedy_options=dict(pivot_tol=pivot_tol), cache=cache,
+        cache_key=dict(problem=type(problem).__name__, n_grid=n_grid, tau=[tau_u, tau_p]),
+        build_kernel=lambda eps: build_kernel(kernel, family, eps["u"], eps["p"], tau_u, tau_p, problem.nu))
+    print(choice.search.table())
+    print(choice.describe())
+    return choice.eps["u"], choice.eps["p"]
+
+
 # ---------------------------------------------------------------------------
 # Evaluation
 # ---------------------------------------------------------------------------
@@ -179,7 +205,7 @@ def evaluate(runs, problem, title, n_plot=121, save_as=None):
 # ----------------------------- convergence --------------------------------
 def _curve(res, key):
     M, y = res.history("M"), res.history(key)
-    ok = np.isfinite(y) & (y > 0)              # Res_L(s_0) = 0 for f = 0: not on a log axis
+    ok = (M > 0) & np.isfinite(y) & (y > 0)    # s_0 (M = 0) and Res_L(s_0) = 0: not on log axes
     return M[ok], y[ok]
 
 
@@ -188,10 +214,10 @@ def plot_convergence(runs, title):
     fig, axes = plt.subplots(1, 3, figsize=ps.FIGSIZE["triple"])
     for rule, res in runs.items():
         ls, lab = RULE_STYLE[rule], RULE_LABEL[rule]
-        axes[0].semilogy(*_curve(res, "res_all"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Res}}$, {lab}")
-        axes[1].semilogy(*_curve(res, "err_u"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Err}}_u$, {lab}")
-        axes[1].semilogy(*_curve(res, "err_p"), color=ps.COLORS[1], ls=ls, label=rf"$\mathrm{{Err}}_p$, {lab}")
-        axes[2].semilogy(*_curve(res, "div_max"), color=ps.COLORS[2], ls=ls, label=lab)
+        axes[0].loglog(*_curve(res, "res_all"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Res}}$, {lab}")
+        axes[1].loglog(*_curve(res, "err_u"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Err}}_u$, {lab}")
+        axes[1].loglog(*_curve(res, "err_p"), color=ps.COLORS[1], ls=ls, label=rf"$\mathrm{{Err}}_p$, {lab}")
+        axes[2].loglog(*_curve(res, "div_max"), color=ps.COLORS[2], ls=ls, label=lab)
     for ax, t, yl in zip(axes, ("Training residual", "Test errors", r"Divergence of $s_u$ on the test mesh"),
                          ("residual", "relative error", r"$\max|\nabla\cdot s_u|$")):
         ax.set_title(t)
@@ -246,8 +272,8 @@ def plot_selection(runs, title):
         ax = axes[1, j]
         k, R = condition_residuals(res)
         for cond, r in R.items():
-            ok = r > 0                                   # R_L(s_0) = 0 for f = 0
-            ax.semilogy(k[ok], r[ok], color=CONDITION_COLOR[cond], label=CONDITION_LABEL[cond])
+            ok = (k > 0) & (r > 0)                       # k = 0 and R_L(s_0) = 0: not on log axes
+            ax.loglog(k[ok], r[ok], color=CONDITION_COLOR[cond], label=CONDITION_LABEL[cond])
         ax.set_title(f"{RULE_LABEL[rule]}: maximal residual per condition")
         ax.set_ylabel(r"$\max_{x \in \Omega_{G,A}} R_A[s_k](x)$")
         for ax in axes[:, j]:
@@ -278,7 +304,7 @@ def plot_kernel_comparison(results, rule, labels):
     for ax, (key, t, yl) in zip(axes.ravel(), panels):
         for (family, kernel, r), res in results.items():
             if r == rule:
-                ax.semilogy(*_curve(res, key), color=KERNEL_COLOR[kernel], ls=FAMILY_STYLE[family],
+                ax.loglog(*_curve(res, key), color=KERNEL_COLOR[kernel], ls=FAMILY_STYLE[family],
                             label=labels[family, kernel])
         ax.set_title(t)
         ax.set_xlabel("$M$")
@@ -307,8 +333,8 @@ def plot_selection_comparison(results, families, kernels, rules):
                 _selection_axes(top, res, RULE_STYLE[rule], f", {RULE_LABEL[rule]}")
                 k, R = condition_residuals(res)
                 for cond, r in R.items():
-                    ok = r > 0
-                    bottom.semilogy(k[ok], r[ok], color=CONDITION_COLOR[cond], ls=RULE_STYLE[rule],
+                    ok = (k > 0) & (r > 0)                   # k = 0 and R_L(s_0) = 0: not on log axes
+                    bottom.loglog(k[ok], r[ok], color=CONDITION_COLOR[cond], ls=RULE_STYLE[rule],
                                     label=f"{CONDITION_LABEL[cond]}, {RULE_LABEL[rule]}")
             top.set_title(f"{KERNEL_LABEL[kernel]}, {family}: selected functionals")
             bottom.set_title(f"{KERNEL_LABEL[kernel]}, {family}: maximal residual per condition")

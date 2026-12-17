@@ -46,6 +46,16 @@ M, err_u, res = result.history("M"), result.history("err_u"), result.history("re
 ```
 
 With a fixed spec, `resolve_kernel` only builds the kernel (`make_problem`, `M_max` are not needed).
+For kernels a `KernelSpec` cannot build (e.g. `W = Phi_diff`, Matern generators of another order),
+pass `build_kernel=lambda eps: ...` (eps: dict `u`, `p`, `t` -> value) to `resolve_kernel` or
+`search_shape_parameters`; the spec then only gives the grids and the labels. With
+`make_validation` (kernel -> the same greedy problem on validation points, e.g. from
+`shape_parameters.validation_points`) the search chooses by the validation residual `Res_V`
+(the same residuals at random points off the candidate grids) instead of `Res`; the Burgers
+script uses this (`validation` in its settings block). The experiment
+scripts use this through `model.search_parameters` (their own `model.build_kernel`): set
+`optimize_parameters = True` in the settings block to replace the tabulated shape parameters by
+the search over `search_grid` (stored in `<experiment>/output/shape_search/` and reused).
 A hand-set kernel may also mix families per factor, e.g. `family=dict(u="Matern", p="Matern",
 t="Gaussian")`. Stationary Stokes: `resolve_kernel(..., time=False)`, `box_test_set` without
 `n_times`; Burgers: `pressure=False`, `TestErrors(test_set, u_ref)` without a pressure.

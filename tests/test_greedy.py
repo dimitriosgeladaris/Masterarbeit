@@ -157,6 +157,8 @@ def test_factor_solver_permutation_matches_spd_solver():
     b = rng.standard_normal(9)
     assert np.allclose(fs.solve(b), ref.solve(b))
     assert np.isclose(fs.inv_quadratic(b), ref.inv_quadratic(b))
+    a = rng.standard_normal(9)
+    assert np.isclose(fs.inv_inner(a, b), ref.inv_inner(a, b))
     B = rng.standard_normal((9, 3))
     assert np.allclose(fs.solve(B), ref.solve(B))
 

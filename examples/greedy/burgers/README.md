@@ -2,7 +2,7 @@
 
 | File | Content |
 |---|---|
-| `burgers_greedy.py` | thin experiment script (settings block at the top): Gaussian or Matern, f-greedy and geometric greedy; shape parameters of `examples/collocation/burgers/burgers_chen.py` (not tuned for the greedy yet) |
+| `burgers_greedy.py` | thin experiment script (settings block at the top): Gaussian or Matern, f-greedy and geometric greedy; Gaussian shape parameters chosen by the search with validation set (`optimize_parameters`, `validation`; results table in the script), Matern ones of `examples/collocation/burgers/burgers_chen.py` (not tuned yet) |
 | `model.py` | shared driver: `build_kernel` (space–time kernel without pressure), `TestMonitor` (space–time test mesh, Cole–Hopf reference), `solve` (cyclic greedy via `NavierStokesGreedyProblem` with d = 1), `evaluate` (errors, convergence, selection, field plots) |
 | `_paths.py` | puts `examples/common` and `src` on `sys.path` |
 

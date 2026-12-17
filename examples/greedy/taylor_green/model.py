@@ -16,9 +16,11 @@ Generators (kernels.make_profile): Gaussian, or Matern of the minimal order (d+5
 phi_u, phi_p (d = 2) and 3 for psi (d = 1).
 Every recovery is Gauss--Newton started at Lambda~_k(s_{k-1}) (NavierStokesGreedyProblem.recover).
 
-This file only wires up the existing code in src/ (kernels, NavierStokesGreedyProblem, CyclicGreedy).
+This file only wires up the existing code in src/ (kernels, NavierStokesGreedyProblem, CyclicGreedy,
+shape_parameters for the optional shape-parameter search).
 """
 
+import os
 from time import perf_counter
 
 import matplotlib.pyplot as plt
@@ -27,6 +29,7 @@ import numpy as np
 import grids
 import kernels as K
 import plot_style as ps
+import shape_parameters as SP
 from error_measures import TestSet, mean_free, relative_or_absolute, test_norm
 from greedy import CyclicGreedy, ExpansionColumns, ZeroApproximation, evaluate_chunked
 from navier_stokes_greedy import NavierStokesGreedyProblem
@@ -153,6 +156,30 @@ def solve(problem, rule, kernel, family, eps_u, eps_p, eps_t, n_space, n_time, M
     return result
 
 
+def search_parameters(problem, kernel, family, grid, n_space, n_time, M_max, rule="fgreedy", eps_G=1e-6,
+                      pivot_tol=1e-12, gn_options=None, cache_dir=None):
+    """Shape parameters (eps_u, eps_p, eps_t) chosen by the search of the thesis (shape_parameters.py):
+    the greedy with ``rule`` is run for every triple of grid["u"] x grid["p"] x grid["t"], and the
+    triple with the smallest final training residual Res is returned (Cholesky breakdowns and failed
+    recoveries excluded). With ``cache_dir`` the search is stored as
+    <cache_dir>/<kernel>_<family>_<rule>_n<n_space>x<n_time>_M<M_max>.json and reused for the same settings."""
+    XL, XB, XB0 = candidate_grids(problem, n_space, n_time)
+    cache = None
+    if cache_dir is not None:
+        cache = os.path.join(cache_dir, f"{kernel}_{family}_{rule}_n{n_space}x{n_time}_M{M_max}.json")
+    choice = SP.resolve_kernel(
+        SP.KernelSpec(kernel, family, search=grid), 2, problem.nu,
+        make_problem=lambda k: NavierStokesGreedyProblem(k, problem.f_func, problem.u_exact, problem.u_exact,
+                                                         XL, XB, XB0, gn_options=gn_options),
+        M_max=M_max, rule=rule, eps_G=eps_G, greedy_options=dict(pivot_tol=pivot_tol), cache=cache,
+        cache_key=dict(problem=type(problem).__name__, n_cells=problem.n_cells, n_space=n_space,
+                       n_time=n_time, gn_options=gn_options),
+        build_kernel=lambda eps: build_kernel(kernel, family, eps["u"], eps["p"], eps["t"], problem.nu))
+    print(choice.search.table())
+    print(choice.describe())
+    return choice.eps["u"], choice.eps["p"], choice.eps["t"]
+
+
 def gn_iterations(res):
     """Gauss--Newton iterations of every accepted step (NaN at k = 0)."""
     return np.array([np.nan if r.get("gn") is None else r["gn"]["n_iter"] for r in res.records], dtype=float)
@@ -186,7 +213,7 @@ def evaluate(runs, problem, title, n_plot=81, t_map=0.5, n_curve_t=41, save_as=N
 # ----------------------------- convergence --------------------------------
 def _curve(res, key):
     M, y = res.history("M"), res.history(key)
-    ok = np.isfinite(y) & (y > 0)              # Res_Lt(s_0) = 0 for f = 0: not on a log axis
+    ok = (M > 0) & np.isfinite(y) & (y > 0)    # s_0 (M = 0) and Res_Lt(s_0) = 0: not on log axes
     return M[ok], y[ok]
 
 
@@ -196,11 +223,12 @@ def plot_convergence(runs, title):
     fig, axes = plt.subplots(1, 4, figsize=(20, 4))
     for rule, res in runs.items():
         ls, lab = RULE_STYLE[rule], RULE_LABEL[rule]
-        axes[0].semilogy(*_curve(res, "res_all"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Res}}$, {lab}")
-        axes[1].semilogy(*_curve(res, "err_u"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Err}}_u$, {lab}")
-        axes[1].semilogy(*_curve(res, "err_p"), color=ps.COLORS[1], ls=ls, label=rf"$\mathrm{{Err}}_p$, {lab}")
-        axes[2].semilogy(*_curve(res, "div_max"), color=ps.COLORS[2], ls=ls, label=lab)
-        axes[3].plot(res.history("M"), gn_iterations(res), color=ps.COLORS[3], ls=ls, label=lab)
+        axes[0].loglog(*_curve(res, "res_all"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Res}}$, {lab}")
+        axes[1].loglog(*_curve(res, "err_u"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Err}}_u$, {lab}")
+        axes[1].loglog(*_curve(res, "err_p"), color=ps.COLORS[1], ls=ls, label=rf"$\mathrm{{Err}}_p$, {lab}")
+        axes[2].loglog(*_curve(res, "div_max"), color=ps.COLORS[2], ls=ls, label=lab)
+        M, n_gn = res.history("M"), gn_iterations(res)
+        axes[3].semilogx(M[M > 0], n_gn[M > 0], color=ps.COLORS[3], ls=ls, label=lab)   # M axis as the others
     for ax, t, yl in zip(axes, ("Training residual", "Test errors", r"Divergence of $s_u$ on the test mesh",
                                 "Gauss--Newton iterations per step"),
                          ("residual", "relative error", r"$\max|\nabla\cdot s_u|$", "iterations")):
@@ -255,8 +283,8 @@ def plot_selection(runs, title):
         ax = axes[1, j]
         k, R = condition_residuals(res)
         for cond, r in R.items():
-            ok = r > 0                                   # R_Lt(s_0) = 0 for f = 0
-            ax.semilogy(k[ok], r[ok], color=CONDITION_COLOR[cond], label=CONDITION_LABEL[cond])
+            ok = (k > 0) & (r > 0)                       # k = 0 and R_Lt(s_0) = 0: not on log axes
+            ax.loglog(k[ok], r[ok], color=CONDITION_COLOR[cond], label=CONDITION_LABEL[cond])
         ax.set_title(f"{RULE_LABEL[rule]}: maximal residual per condition")
         ax.set_ylabel(r"$\max_{(t,x) \in \Omega_{G,A}} R_A[s_k](t,x)$")
         for ax in axes[:, j]:
@@ -357,7 +385,7 @@ def plot_kernel_comparison(results, rule, labels):
     for ax, (key, t, yl) in zip(axes.ravel(), panels):
         for (family, kernel, r), res in results.items():
             if r == rule:
-                ax.semilogy(*_curve(res, key), color=KERNEL_COLOR[kernel], ls=FAMILY_STYLE[family],
+                ax.loglog(*_curve(res, key), color=KERNEL_COLOR[kernel], ls=FAMILY_STYLE[family],
                             label=labels[family, kernel])
         ax.set_title(t)
         ax.set_xlabel("$M$")
@@ -386,8 +414,8 @@ def plot_selection_comparison(results, families, kernels, rules):
                 _selection_axes(top, res, RULE_STYLE[rule], f", {RULE_LABEL[rule]}")
                 k, R = condition_residuals(res)
                 for cond, r in R.items():
-                    ok = r > 0
-                    bottom.semilogy(k[ok], r[ok], color=CONDITION_COLOR[cond], ls=RULE_STYLE[rule],
+                    ok = (k > 0) & (r > 0)                   # k = 0 and R_Lt(s_0) = 0: not on log axes
+                    bottom.loglog(k[ok], r[ok], color=CONDITION_COLOR[cond], ls=RULE_STYLE[rule],
                                     label=f"{CONDITION_LABEL[cond]}, {RULE_LABEL[rule]}")
             top.set_title(f"{KERNEL_LABEL[kernel]}, {family}: selected functionals")
             bottom.set_title(f"{KERNEL_LABEL[kernel]}, {family}: maximal residual per condition")

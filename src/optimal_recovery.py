@@ -44,7 +44,8 @@ Notation (code -> thesis)
 -------------------------
 K -> K_Lambda,  P_tilde -> p~ (P~ in the Navier--Stokes section),  jacobian -> J_p~,
 zt -> z~,  delta -> Delta z~,  b -> b^old (eq. lambda_lin),  c -> solution of
-K^lin c = b^old,  dderiv -> d_k (eq. descent),  coeffs -> a = K_Lambda^{-1} rho(z~_out).
+K^lin c = b^old,  dderiv -> d_k = grad Phi(z~)^T Delta z~ (left-hand side of eq. descent),
+coeffs -> a = K_Lambda^{-1} rho(z~_out).
 
 Additions to the thesis (numerical, not part of the theory)
 -----------------------------------------------------------
@@ -228,6 +229,17 @@ class SPDSolver:
                                  check_finite=False)
         return float(w @ w)
 
+    def inv_inner(self, a, b):
+        """a^T K^{-1} b = (L^{-1} S a)^T (L^{-1} S b) (two forward substitutions).
+
+        The same factorized form as ``inv_quadratic``, so that the directional derivative of the
+        merit is evaluated consistently with Phi itself.
+        """
+        w = sla.solve_triangular(self.L, np.column_stack([self.scale * np.asarray(a, dtype=float),
+                                                          self.scale * np.asarray(b, dtype=float)]),
+                                 lower=True, check_finite=False)
+        return float(w[:, 0] @ w[:, 1])
+
 
 class FactorSolver(SPDSolver):
     """SPDSolver built from an existing inverse Cholesky factor, possibly in another ordering.
@@ -267,6 +279,12 @@ class FactorSolver(SPDSolver):
         """b^T K^{-1} b = ||C b||_2^2."""
         w = self.C @ np.asarray(b, dtype=float)[self.perm]
         return float(w @ w)
+
+    def inv_inner(self, a, b):
+        """a^T K^{-1} b = (C a)^T (C b)."""
+        w = self.C @ np.column_stack([np.asarray(a, dtype=float)[self.perm],
+                                      np.asarray(b, dtype=float)[self.perm]])
+        return float(w[:, 0] @ w[:, 1])
 
 
 # =============================================================================
@@ -312,6 +330,20 @@ class ReducedRecoveryProblem:
         Phi(z~) is the squared RKHS norm of the interpolant s_{rho(z~)} (Theorem gi_minimum).
         """
         return self.K_solver.inv_quadratic(self.rho(zt))
+
+    def directional_derivative(self, zt, delta, J):
+        """d = grad Phi(z~)^T Delta = 2 rho(z~)^T K^{-1} J_rho(z~) Delta (left-hand side of eq. descent).
+
+        J_rho = [-J_p~; I] (after eq. gn_subproblem), so J_rho Delta = (-J_p~ Delta, Delta).
+        Evaluated with the factor of K as (L^{-1} rho)^T (L^{-1} J_rho Delta), the form of the merit
+        itself. In exact arithmetic it equals -2 (Phi - b^T c) (Lemma gn_descent), but that form
+        subtracts two numbers of size Phi, and b^T c carries the round-off of the solve with K^lin;
+        near a minimizer the difference is then dominated by round-off and can have the wrong
+        sign. The left-hand side is the derivative along the computed Delta, which is what the
+        Armijo test compares with.
+        """
+        Jrho_delta = np.concatenate([-(J @ delta), delta])
+        return 2.0 * self.K_solver.inv_inner(self.rho(zt), Jrho_delta)
 
     def A_matrix(self, J):
         """A = [I_n  J] (eq. A_factorisation) as a dense array (for checks; never needed by the iteration)."""
@@ -407,8 +439,9 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
     mode='armijo' : Algorithm alg:gn_recovery. The step length alpha in {1, beta, beta^2, ...}
                     is the largest one with the Armijo condition (eq. armijo)
                         Phi(z~ + alpha Delta) <= Phi(z~) + sigma alpha d,
-                    where d = -2 (Phi(z~) - b^T c) < 0 is the directional derivative of
-                    Phi along Delta (Lemma gn_descent).
+                    where d = grad Phi(z~)^T Delta = 2 rho^T K^{-1} J_rho Delta < 0 is the
+                    directional derivative of Phi along Delta (left-hand side of eq.
+                    descent, ReducedRecoveryProblem.directional_derivative).
     mode='full'   : full Gauss--Newton steps, alpha = 1 (the update z~^GN after eq.
                     gn_subproblem). Not part of the algorithm; kept for comparison.
 
@@ -418,7 +451,9 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
       'converged'          ||Delta|| <= tol (1 + ||z~||), as in Algorithm alg:gn_recovery.
       'converged_merit'    (armijo only, not in the thesis) -d <= merit_rtol max(Phi, 1):
                            the predicted decrease is below the floating-point resolution
-                           of Phi, so the Armijo test would be decided by round-off.
+                           of Phi, so the Armijo test would be decided by round-off. This
+                           includes d >= 0: the computed Delta is not a descent direction
+                           to working accuracy (in exact arithmetic d < 0, Lemma gn_descent).
       'max_iter'           k_max steps without convergence.
       'line_search_failed' (not in the thesis) no alpha >= beta^max_backtracks accepted.
                            In exact arithmetic the backtracking terminates (Remark armijo).
@@ -443,7 +478,7 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
         callback(0, zt)
     for k in range(max_iter):
         # Lines 4-10: search direction from the linearized recovery problem.
-        delta, c, b, _ = gauss_newton_step(problem, zt)
+        delta, c, b, J = gauss_newton_step(problem, zt)
         step_norm = float(np.linalg.norm(delta))
         if not np.isfinite(step_norm):
             termination = "nonfinite"
@@ -455,12 +490,13 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
             termination = "converged"
             break
         alpha, n_bt = 1.0, 0
-        # Line 14: directional derivative of Phi along delta (eq. descent), at no extra cost.
-        dderiv = -2.0 * (phi - float(b @ c))
+        # Line 14: directional derivative of Phi along delta, from the left-hand side of eq. descent
+        # (not -2 (Phi - b^T c): cancellation near a minimizer, see directional_derivative).
+        dderiv = problem.directional_derivative(zt, delta, J)
         if mode == "armijo" and -dderiv <= merit_rtol * max(phi, 1.0):
             # Safeguard (not in the thesis): the predicted decrease is below the precision
-            # with which Phi (and the Armijo test) can be evaluated, so z~ is stationary
-            # to working accuracy.
+            # with which Phi (and the Armijo test) can be evaluated, or the computed delta is
+            # no descent direction (d >= 0), so z~ is stationary to working accuracy.
             history.append(dict(iter=k, merit=phi, step_norm=step_norm, alpha=0.0,
                                 backtracks=0, merit_new=phi, dderiv=dderiv,
                                 time=perf_counter() - t_start))

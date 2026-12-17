@@ -80,7 +80,7 @@ n_time = 40              # time levels t_k = k / n_time, k = 1..n_time
 nugget = 1e-10           # absolute nugget: K_Lambda + nugget I (paper: eta = 1e-10)
 strategies = ("full", "armijo")   # Gauss--Newton: "full" (alpha = 1, paper), "armijo" (backtracking)
 tol = 1e-8               # stop when ||Delta_k|| <= tol (1 + ||z~^(k)||)
-max_iter = 30            # maximal number of Gauss--Newton iterations (paper, Table 2: 30)
+max_iter = 100            # maximal number of Gauss--Newton iterations (paper, Table 2: 30)
 
 n_test = 60              # test grid n_test points on [-1, 1] (x = +-1 included) ...
 n_test_t = 60            # ... at n_test_t equidistant times (0 and T included): the paper's 60 x 60

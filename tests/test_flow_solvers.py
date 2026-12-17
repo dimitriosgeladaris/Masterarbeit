@@ -173,10 +173,18 @@ def test_gauss_newton_step_solves_the_subproblem():
     h = np.linalg.solve(H, -Jrho.T @ Kinv @ rho)
     assert np.allclose(delta, h, rtol=1e-6, atol=1e-7 * np.abs(h).max())
     phi = m.merit(zt)
-    dderiv = -2 * (phi - b @ c)
-    direct = -2 * m.K_solver.inv_quadratic(Jrho @ delta)
-    assert np.isclose(dderiv, direct, rtol=1e-6)
+    # eq. descent: grad Phi^T Delta = -2 ||J_rho Delta||^2_{K^{-1}} = -2 (Phi - b^T c);
+    # the iteration uses the left-hand side (directional_derivative)
+    dderiv = m.directional_derivative(zt, delta, J)
+    gradient = 2 * Jrho.T @ Kinv @ rho
+    assert np.isclose(dderiv, gradient @ delta, rtol=1e-6)
+    assert np.isclose(dderiv, -2 * m.K_solver.inv_quadratic(Jrho @ delta), rtol=1e-6)
+    assert np.isclose(dderiv, -2 * (phi - b @ c), rtol=1e-6)
     assert dderiv < 0
+    # central difference of Phi along Delta
+    h = 1e-5
+    fd = (m.merit(zt + h * delta) - m.merit(zt - h * delta)) / (2 * h)
+    assert np.isclose(dderiv, fd, rtol=1e-5)
 
 
 def test_first_navier_stokes_solve_is_unsteady_stokes():
@@ -282,3 +290,6 @@ def test_spd_solver_scaling_is_exact():
     b = rng.normal(size=6)
     assert np.allclose(Kmat @ S.solve(b), b)
     assert np.isclose(S.inv_quadratic(b), b @ np.linalg.solve(Kmat, b))
+    a = rng.normal(size=6)
+    assert np.isclose(S.inv_inner(a, b), a @ np.linalg.solve(Kmat, b))
+    assert np.isclose(S.inv_inner(b, b), S.inv_quadratic(b))

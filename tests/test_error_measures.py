@@ -213,3 +213,71 @@ def test_search_needs_a_problem_and_raises_if_everything_breaks_down():
     with pytest.raises(ValueError):                 # eps_p grid missing
         spec_missing = KernelSpec("diagonal", "Gaussian", search=dict(u=[1.0]))
         resolve_kernel(spec_missing, 2, 1.0, time=False, make_problem=stokes_problem_factory(), M_max=10)
+
+
+def test_search_with_a_kernel_builder():
+    """build_kernel replaces spec.build (e.g. for W = Phi_diff); the spec only gives grids and labels."""
+    import differential_kernel as DK
+    import kernels
+
+    built = []
+
+    def build(eps):
+        built.append(dict(eps))
+        velocity = DK.VELOCITY_KERNELS["divfree_diff"](kernels.GaussianProfile(2, eps["u"]))
+        pressure = kernels.RadialScalarKernel(kernels.GaussianProfile(2, eps["p"]))
+        return kernels.VelocityPressureKernel(velocity, pressure, None, nu=1.0)
+
+    spec = KernelSpec("DIFF", "Gaussian", search=dict(u=[2.0, 3.0], p=[2.0]))
+    choice = resolve_kernel(spec, 2, 1.0, time=False, make_problem=stokes_problem_factory(n=10), M_max=40,
+                            verbose=False, build_kernel=build)
+    assert [e.eps for e in choice.search.entries] == [dict(u=2.0, p=2.0), dict(u=3.0, p=2.0)]
+    assert built[-1] == choice.eps and isinstance(choice.kernel.velocity, DK.VELOCITY_KERNELS["divfree_diff"])
+    assert choice.search.settings["spec"]["velocity"] == "DIFF"
+    fixed = resolve_kernel(KernelSpec("DIFF", "Gaussian", eps=dict(u=2.5, p=2.0)), 2, 1.0, time=False,
+                           build_kernel=build)
+    assert built[-1] == dict(u=2.5, p=2.0) and fixed.kernel.velocity.profile.ep == 2.5
+
+
+def test_validation_points_lie_off_the_grid_in_their_regions():
+    XL, XB = sp.validation_points([0, 0], [1, 1], 50, 20, seed=3)
+    assert XL.shape == (50, 2) and XB.shape == (20, 2)
+    assert np.all((XL > 0) & (XL < 1))
+    assert np.all(np.any((XB == 0) | (XB == 1), axis=1))
+    VL, VB, VB0 = sp.validation_points([-1], [1], 40, 10, 15, t_min=0.0, t_max=2.0, seed=3)
+    assert VL.shape == (40, 2) and VB.shape == (10, 2) and VB0.shape == (15, 2)
+    assert np.all((VL[:, 0] > 0) & (VL[:, 0] <= 2) & (np.abs(VL[:, 1]) < 1))
+    assert np.all((VB[:, 0] > 0) & (VB[:, 0] <= 2) & (np.abs(VB[:, 1]) == 1))
+    assert np.all(VB0[:, 0] == 0) and np.all(np.abs(VB0[:, 1]) <= 1)
+    again = sp.validation_points([-1], [1], 40, 10, 15, t_min=0.0, t_max=2.0, seed=3)
+    assert all(np.array_equal(a, b) for a, b in zip((VL, VB, VB0), again))
+
+
+def test_search_with_a_validation_set_picks_the_smallest_validation_residual(tmp_path, monkeypatch):
+    make = stokes_problem_factory(n=10)
+    VL, VB = sp.validation_points([0, 0], [1, 1], 200, 80, seed=5)
+    make_val = lambda kernel: StokesGreedyProblem(kernel, zeros(2), stokes_u, VL, VB)
+    spec = KernelSpec("diagonal", "Gaussian", search=dict(u=[2.0, 3.0, 5.0], p=[2.0, 4.0]))
+    kwargs = dict(make_problem=make, M_max=120, rule="fgreedy", cache_key=dict(n=10), verbose=False,
+                  make_validation=make_val, validation_key=dict(n=[200, 80], seed=5))
+    path = tmp_path / "search.json"
+    choice = resolve_kernel(spec, 2, 1.0, time=False, cache=str(path), **kwargs)
+    search = choice.search
+    admissible = [e for e in search.entries if e.admissible]
+    assert all(e.validated and np.isfinite(e.res_val_all) for e in admissible)
+    assert search.best is min(admissible, key=lambda e: e.res_val_all)
+    # Res_V is the training residual of the final s_k on the validation points
+    run = CyclicGreedy(make(choice.kernel), "fgreedy", M_max=120).run()
+    val = training_residuals(make_val(choice.kernel), run.approximation)
+    assert val["res_all"] == pytest.approx(search.best.res_val_all, rel=1e-8)
+    assert "Res_V" in search.table() and search.settings["validation"] == dict(n=[200, 80], seed=5)
+    # the cache keeps Res_V and is reused only for the same validation set
+    monkeypatch.setattr(sp, "search_shape_parameters", lambda *a, **k: pytest.fail("search rerun"))
+    again = resolve_kernel(spec, 2, 1.0, time=False, cache=str(path), **kwargs)
+    assert again.search.best.res_val_all == pytest.approx(search.best.res_val_all)
+    called = []
+    monkeypatch.setattr(sp, "search_shape_parameters", lambda *a, **k: called.append(1) or search)
+    resolve_kernel(spec, 2, 1.0, time=False, cache=str(path), **dict(kwargs, validation_key=dict(seed=6)))
+    resolve_kernel(spec, 2, 1.0, time=False, cache=str(path),
+                   **{k: v for k, v in kwargs.items() if k not in ("make_validation", "validation_key")})
+    assert len(called) == 2
