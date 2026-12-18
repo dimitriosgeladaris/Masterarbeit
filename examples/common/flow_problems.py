@@ -15,17 +15,39 @@ from burgers_reference import cole_hopf
 from error_measures import TestSet
 
 
-class StokesPolynomial:
-    """2D stationary Stokes flow on [0, 1]^2 with nu = 1 (collocation/stokes, greedy/stokes).
+class StokesVortex:
+    """2D stationary Stokes flow on [0, 1]^2 with a localized vortex (collocation/stokes, greedy/stokes).
 
-        -nu Delta u + grad p = 0,  div u = 0,  u = exact velocity on the boundary,
-        u = (20 x y^3, 5 x^4 - 5 y^4),  p = 60 x^2 y - 20 y^3 + const.
+        -nu Delta u + grad p = f,  div u = 0,  u = 0 on the boundary,
+        q(t) = t^2 (1-t)^2,  E = exp(-gamma ((x-a)^2 + (y-b)^2)),  psi = q(x) q(y) E,
+        u = C_u (d_y psi, -d_x psi),  p = C_p (x-a) E + C,
+        f = (-nu C_u d_y Delta psi + C_p (1 - 2 gamma (x-a)^2) E,
+              nu C_u d_x Delta psi - 2 gamma C_p (x-a) (y-b) E).
+
+    psi = F(x) G(y) with F(t) = q(t) exp(-gamma (t-a)^2), G(t) = q(t) exp(-gamma (t-b)^2), so u and
+    d_y Delta psi = F2 G1 + F0 G3, d_x Delta psi = F3 G0 + F1 G2 (Fk = F^(k)) need only the 1D
+    derivatives of order k <= 3 (Leibniz rule). q(0) = q(1) = q'(0) = q'(1) = 0, so
+    g = u|_boundary = 0, and div u = 0.
+
+    Normalization (C_u = None, C_p = None, the defaults): C_u = 1 / max |grad psi| over the closed
+    square and C_p = sqrt(2 gamma e), so that ||u||_inf = 1 and ||p||_inf = 1 for C = 0 (the
+    pressure extrema (a +- 1/sqrt(2 gamma), b) must lie inside the domain).
     """
 
-    name = "stokes_2d"
+    name = "stokes_vortex_2d"
     dim = 2
-    nu = 1.0
     domain = dict(x_min=0.0, x_max=1.0, y_min=0.0, y_max=1.0)
+
+    def __init__(self, gamma=100.0, a=0.3, b=0.7, C_u=None, C_p=None, C=0.0, nu=1.0):
+        self.gamma, self.a, self.b, self.nu = float(gamma), float(a), float(b), float(nu)
+        self.C = float(C)
+        self.C_u = self._velocity_normalization() if C_u is None else float(C_u)
+        self.C_p = np.sqrt(2 * self.gamma * np.e) if C_p is None else float(C_p)
+
+    @property
+    def parameters(self):
+        """Problem parameters (part of the shape-search cache settings)."""
+        return dict(gamma=self.gamma, a=self.a, b=self.b, C_u=self.C_u, C_p=self.C_p, C=self.C, nu=self.nu)
 
     @property
     def lows(self):
@@ -35,20 +57,6 @@ class StokesPolynomial:
     def highs(self):
         return [self.domain["x_max"], self.domain["y_max"]]
 
-    @staticmethod
-    def u_exact(X):
-        x, y = X[:, 0], X[:, 1]
-        return np.column_stack([20 * x * y ** 3, 5 * x ** 4 - 5 * y ** 4])
-
-    @staticmethod
-    def p_exact(X):
-        x, y = X[:, 0], X[:, 1]
-        return 60 * x ** 2 * y - 20 * y ** 3
-
-    @staticmethod
-    def f_func(X):
-        return np.zeros((len(X), 2))
-
     def collocation_points(self, n):
         """Interior points X_L and boundary points X_B of the n x n grid."""
         return grids.box_interior_grid(self.lows, self.highs, n), grids.box_boundary_grid(self.lows, self.highs, n)
@@ -56,6 +64,58 @@ class StokesPolynomial:
     def test_set(self, n_test):
         """X_test = n_test x n_test closure grid (boundary included; greedy/stokes TestMonitor)."""
         return TestSet(X=grids.box_closure_grid(self.lows, self.highs, n_test), n_boundary=4 * (n_test - 1))
+
+    def _factor(self, t, c):
+        """Derivatives k = 0..3 of q(t) exp(-gamma (t-c)^2), q(t) = t^2 (1-t)^2, shape (4, N)."""
+        g, s = self.gamma, t - c
+        q = [t ** 2 * (1 - t) ** 2, 2 * t - 6 * t ** 2 + 4 * t ** 3, 2 - 12 * t + 12 * t ** 2,
+             -12 + 24 * t]
+        e = np.exp(-g * s ** 2)
+        E = [e, -2 * g * s * e, (4 * g ** 2 * s ** 2 - 2 * g) * e, (-8 * g ** 3 * s ** 3 + 12 * g ** 2 * s) * e]
+        binom = ((1,), (1, 1), (1, 2, 1), (1, 3, 3, 1))
+        return np.array([sum(binom[k][j] * q[j] * E[k - j] for j in range(k + 1)) for k in range(4)])
+
+    def _E(self, X):
+        """E = exp(-gamma ((x-a)^2 + (y-b)^2))."""
+        return np.exp(-self.gamma * ((X[:, 0] - self.a) ** 2 + (X[:, 1] - self.b) ** 2))
+
+    def _grad_psi_norm(self, X):
+        F, G = self._factor(X[:, 0], self.a), self._factor(X[:, 1], self.b)
+        return np.hypot(F[1] * G[0], F[0] * G[1])
+
+    def _velocity_normalization(self, n=401):
+        """1 / max |grad psi| over [0, 1]^2: n x n grid search, refined by a bounded local maximization
+        from the best grid points (|grad psi| has several local maxima around the vortex)."""
+        from scipy.optimize import minimize
+
+        X = grids.box_closure_grid(self.lows, self.highs, n)
+        vals = self._grad_psi_norm(X)
+        best = vals.max()
+        for x0 in X[np.argsort(vals)[-8:]]:
+            res = minimize(lambda z: -self._grad_psi_norm(z[None, :])[0], x0, method="L-BFGS-B",
+                           bounds=[(0.0, 1.0), (0.0, 1.0)], options=dict(ftol=1e-15, gtol=1e-13))
+            best = max(best, -res.fun)
+        return 1.0 / best
+
+    def psi(self, X):
+        return self._factor(X[:, 0], self.a)[0] * self._factor(X[:, 1], self.b)[0]
+
+    def u_exact(self, X):
+        F, G = self._factor(X[:, 0], self.a), self._factor(X[:, 1], self.b)
+        return self.C_u * np.column_stack([F[0] * G[1], -F[1] * G[0]])
+
+    def p_exact(self, X):
+        return self.C_p * (X[:, 0] - self.a) * self._E(X) + self.C
+
+    def f_func(self, X):
+        x, y = X[:, 0], X[:, 1]
+        F, G = self._factor(x, self.a), self._factor(y, self.b)
+        dy_lap_psi = F[2] * G[1] + F[0] * G[3]
+        dx_lap_psi = F[3] * G[0] + F[1] * G[2]
+        E, g = self._E(X), self.gamma
+        return np.column_stack([
+            -self.nu * self.C_u * dy_lap_psi + self.C_p * (1 - 2 * g * (x - self.a) ** 2) * E,
+            self.nu * self.C_u * dx_lap_psi - 2 * g * self.C_p * (x - self.a) * (y - self.b) * E])
 
 
 class BurgersSine:

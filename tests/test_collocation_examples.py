@@ -10,7 +10,7 @@ import burgers_chen_table
 import collocation_model as cm
 import stokes_collocation
 import taylor_green_collocation
-from flow_problems import BurgersSine, StokesPolynomial, TaylorGreen
+from flow_problems import BurgersSine, StokesVortex, TaylorGreen
 
 FAMILIES = ["Gaussian", "Matern"]
 
@@ -49,7 +49,7 @@ def test_test_sets_are_the_greedy_meshes():
     ts = BurgersSine().test_set(60, 60)
     assert ts.points.shape == (3600, 2) and ts.points[:, 0].min() == 0 and ts.points[:, 0].max() == 1
     assert np.allclose(np.unique(ts.points[:, 1]), np.linspace(-1, 1, 60))
-    assert StokesPolynomial().test_set(10).points.shape == (100, 2)
+    assert StokesVortex().test_set(10).points.shape == (100, 2)
     assert TaylorGreen().test_set(5, 3).points.shape == (75, 3)
 
 
@@ -102,7 +102,7 @@ def test_burgers_chen_table(configure, tmp_path):
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("kernel", ["DIAG", "DIFF", "DIV"])
 def test_stokes_collocation(configure, tmp_path, family, kernel):
-    configure(stokes_collocation, family=family, kernel=kernel, n=7, n_test=15, n_plot=21,
+    configure(stokes_collocation, family=family, kernel=kernel, n=16, n_test=30, n_plot=21,
               eps_u=stokes_collocation.shape_parameters[family, kernel][0],
               eps_p=stokes_collocation.shape_parameters[family, kernel][1])
     run = stokes_collocation.run()

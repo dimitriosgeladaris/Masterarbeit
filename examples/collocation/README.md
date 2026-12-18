@@ -34,7 +34,7 @@ Stokes is linear and needs no Gauss–Newton iteration.
 |---|---|---|
 | `burgers/` | `burgers_chen.py` | Chen, Hosseini, Owhadi & Stuart (2021), Section 3.5.2, Figure 3: viscous Burgers, nu = 0.02, M = 2400 random points, Gaussian sigma = (1/20, 1/3), nugget 1e-10, full steps and Armijo |
 | `burgers/` | `burgers_chen_table.py` | the same paper, Table 2: error over M = 600 ... 4800, 10 random point sets each |
-| `stokes/` | `stokes_collocation.py` | Stokes with polynomial solution, one velocity kernel (DIAG / DIFF / DIV) on an n x n grid |
+| `stokes/` | `stokes_collocation.py` | Stokes, localized vortex (gamma = 50), one velocity kernel (DIAG / DIFF / DIV) on an n x n grid |
 | `taylor_green/` | `taylor_green_collocation.py` | Navier–Stokes, Taylor–Green vortex, one velocity kernel (DIAG / DIV) on the 9^2 x 8 space–time grid, one Gauss–Newton strategy (full steps or Armijo) |
 
 ```bash
@@ -76,12 +76,22 @@ At M = 2400, seed 0 (`burgers_chen.py`): full steps converge in 7 iterations, RM
 
 ### Stokes (`stokes/`)
 
-Kernel and family are selected in the settings (`kernel`, `family`); the shape parameters are those
-of the greedy experiment (`shape_parameters`). With them the Gaussian Gram matrices become
-numerically singular beyond n = 11 (DIAG, DIFF) or n = 13 (DIV), i.e. M ≈ 250–340. On the default
-11 x 11 grid: Gaussian DIAG reaches Err_u = 1.8e-4 at M = 323 (the f-greedy: 3.9e-6 at M = 300 with
-the same kernel), Gaussian DIV 5.4e-4 at M = 242. The Matérn Gram matrices stay factorizable up to
-n = 26 at least (Err_u 1.7e-4 DIAG, 3.4e-5 DIFF, 2.7e-5 DIV).
+The localized vortex of the greedy experiment (gamma = 50, (a, b) = (0.5, 0.5), f != 0, u = 0 on
+the boundary). Kernel and family are selected in the settings (`kernel`, `family`); the shape
+parameters are those of the greedy experiment (`shape_parameters`, chosen there for M_max = 500).
+With them the Gaussian Gram matrices become numerically singular beyond n = 23 (DIAG, DIV) or
+n = 22 (DIFF), i.e. M ≈ 1000–1500; the Matérn ones stay factorizable up to n = 26 at least.
+
+Err_u on the default 16 x 16 grid (M = 512 for DIFF / DIV, 708 for DIAG), with the final f-greedy
+error at M_max = 500 (same kernel and shape parameters) in brackets:
+
+| | DIAG | DIFF | DIV |
+|---|---|---|---|
+| Gaussian | 1.2e-3 [1.3e-3] | 5.0e-3 [2.3e-4] | 4.6e-4 [5.4e-5] |
+| Matérn | 6.3e-2 [6.9e-2] | 3.6e-2 [2.4e-2] | 3.8e-2 [2.5e-2] |
+
+Finer grids: Gaussian DIV reaches Err_u = 4.6e-6 at n = 23 (M = 1058), Matérn DIV 8.1e-3 at n = 26
+(M = 1352). On the 16 x 16 grid the divergence-free kernels give max |div s_u| ≤ 5e-12.
 
 ### Taylor–Green (`taylor_green/`)
 

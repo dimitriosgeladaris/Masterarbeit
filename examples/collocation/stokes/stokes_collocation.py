@@ -1,12 +1,16 @@
 """
-Experiment: full collocation of the stationary Stokes problem with a polynomial solution (one
-velocity kernel; the problem of examples/greedy/stokes).
+Experiment: full collocation of the stationary Stokes problem with a localized vortex (one velocity
+kernel; the problem of examples/greedy/stokes).
 
-    -nu Delta u + grad p = 0,   div u = 0   in (0,1)^2,  nu = 1,
-    u = u* on the boundary,
+    -nu Delta u + grad p = f,   div u = 0   in (0,1)^2,  nu = 1,
+    u = 0 on the boundary,
 
-Reference solution (examples/common/flow_problems.StokesPolynomial):
-    u*(x) = (20 x1 x2^3, 5 x1^4 - 5 x2^4),   p*(x) = 60 x1^2 x2 - 20 x2^3 (+ const).
+Reference solution (examples/common/flow_problems.StokesVortex):
+    q(t) = t^2 (1-t)^2,   E(x) = exp(-gamma ((x1-a)^2 + (x2-b)^2)),   psi = q(x1) q(x2) E,
+    u*(x) = C_u (d_2 psi, -d_1 psi),   p*(x) = C_p (x1-a) E,
+    f = -nu Delta u* + grad p*,
+    gamma and the center (a, b) in the settings below (gamma = 50, (a, b) = (0.5, 0.5), as in the
+    greedy experiment). Default normalization: ||u*||_inf = ||p*||_inf = 1.
 
 Velocity kernels W (joint kernel diag(W, phi_p), as in the greedy experiment):
     DIAG  W = phi I_2           div u = 0 collocated at X_D = X_L
@@ -27,43 +31,49 @@ import os
 import collocation_model as cm
 import collocation_plots as cp
 import plot_style as ps
-from flow_problems import StokesPolynomial
+from flow_problems import StokesVortex
 
 # ============================== settings =================================
+gamma = 50                       # vortex sharpness (width ~ 1/sqrt(2 gamma))
+center = (0.5, 0.5)              # vortex center (a, b)
+C_u = None                       # velocity amplitude; None: ||u||_inf = 1
+C_p = None                       # pressure amplitude; None: sqrt(2 gamma e), ||p||_inf = 1
 kernel = "DIV"                   # velocity kernel: "DIAG", "DIFF", "DIV"
 family = "Gaussian"              # generator family: "Gaussian" or "Matern" (velocity and pressure)
 
 # Kernel shape parameters (eps_u, eps_p) of phi_u(eps_u r), phi_p(eps_p r): the values of the greedy
-# experiment (examples/greedy/stokes/stokes_greedy.py, tuned there for M_max = 300 on the 70 x 70
-# candidate grid). With them the Gaussian Gram matrices are numerically singular beyond n = 11
-# (DIAG, DIFF) or n = 13 (DIV); the Matern ones work up to n = 26 at least.
+# experiment (examples/greedy/stokes/stokes_greedy.py, chosen there for gamma = 50, (a, b) =
+# (0.5, 0.5), M_max = 500 on the 100 x 100 candidate grid). With them the Gaussian Gram matrices
+# are numerically singular beyond n = 23 (DIAG, DIV) or n = 22 (DIFF); the Matern ones work up to
+# n = 26 at least.
 shape_parameters = {
-    ("Gaussian", "DIAG"): (1.8, 2.0),
-    ("Gaussian", "DIFF"): (2.6, 1.8),
-    ("Gaussian", "DIV"):  (3.0, 2.2),
-    ("Matern",   "DIAG"): (0.3, 0.9),
-    ("Matern",   "DIFF"): (0.8, 2.6),
-    ("Matern",   "DIV"):  (0.8, 1.5),
+    ("Gaussian", "DIAG"): (6.5, 7.5),
+    ("Gaussian", "DIFF"): (5.5, 7.5),
+    ("Gaussian", "DIV"):  (6.75, 7.25),
+    ("Matern",   "DIAG"): (1.5, 3.5),
+    ("Matern",   "DIFF"): (3.0, 17.0),
+    ("Matern",   "DIV"):  (3.75, 11.0),
 }
 eps_u, eps_p = shape_parameters[family, kernel]
 
-n = 11                   # collocation grid n x n on [0,1]^2 (h = 1/(n-1))
+n = 16                   # collocation grid n x n on [0,1]^2 (h = 1/(n-1)); M = 512 for DIFF / DIV
 nugget = 0.0             # absolute nugget: K_Lambda + nugget I (zero = the thesis)
 
-n_test = 70              # test mesh n x n (incl. boundary), as in the greedy experiment
-n_plot = 121             # plot grid of the solution fields
+n_test = 100             # test mesh n x n (incl. boundary), as in the greedy experiment
+n_plot = 161             # plot grid of the solution fields
 
 # Optional: save the figures to output/<name>_*.{pdf,png} instead of showing them.
 save_figures = False
 output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
 # =========================================================================
 
-problem = StokesPolynomial()
+problem = StokesVortex(gamma=gamma, a=center[0], b=center[1], C_u=C_u, C_p=C_p)
 
 
 def run():
     """Full collocation with the selected kernel; returns the CollocationRun."""
-    print(f"Stokes, {kernel}: {family}, eps_u = {eps_u:g}, eps_p = {eps_p:g}\n"
+    print(f"Stokes vortex, gamma = {gamma:g}, (a, b) = {center}\n"
+          f"{kernel}: {family}, eps_u = {eps_u:g}, eps_p = {eps_p:g}\n"
           f"collocation grid {n}^2, test mesh {n_test}^2")
     errors = cm.CollocationErrors(problem.test_set(n_test), problem.u_exact, problem.p_exact, divergence=True)
     K = cm.build_kernel(2, family, eps_u, problem.nu, kernel, eps_p=eps_p)
@@ -76,8 +86,10 @@ def run():
     if result.ok:
         ps.apply()
         label = cm.kernel_label(family, kernel, 2, dict(u=eps_u, p=eps_p))
-        figs["fields"] = cp.plot_fields_2d(result, problem, f"Stokes, {label}, ${n} \\times {n}$ grid", n_plot)
-    save_as = (os.path.join(output_dir, f"{kernel}_{family}_eu{eps_u:g}_ep{eps_p:g}_n{n}")
+        figs["fields"] = cp.plot_fields_2d(result, problem,
+                                           rf"Stokes vortex $\gamma = {gamma:g}$, {label}, ${n} \times {n}$ grid",
+                                           n_plot)
+    save_as = (os.path.join(output_dir, f"gamma{gamma:g}_{kernel}_{family}_eu{eps_u:g}_ep{eps_p:g}_n{n}")
                if save_figures else None)
     cp.finish(figs, save_as)
     return result

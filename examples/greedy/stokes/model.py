@@ -1,7 +1,7 @@
 """
-Shared driver for the greedy Stokes experiments.
+Shared driver for the greedy Stokes experiment (stokes_greedy.py, localized vortex).
 
-Every experiment script in this folder is a thin, editable script: it fixes the problem and a small
+The experiment script is a thin, editable script: it fixes the problem and a small
 block of settings (velocity kernel, generator family, shape parameters, selection rules,
 discretization), then calls the functions in this module:
 
@@ -117,7 +117,7 @@ def solve(problem, rule, kernel, family, eps_u, eps_p, tau_u, tau_p, n_grid, M_m
 
     Parameters
     ----------
-    problem : flow problem (flow_problems.StokesPolynomial): data, exact solution, grids.
+    problem : flow problem (flow_problems.StokesVortex): data, exact solution, grids.
     rule : "fgreedy" or "geometric".
     kernel : velocity kernel "DIAG", "DIFF" or "DIV".
     family : generator family "Gaussian" or "Matern" (same for velocity and pressure).
@@ -156,23 +156,35 @@ def solve(problem, rule, kernel, family, eps_u, eps_p, tau_u, tau_p, n_grid, M_m
 
 
 def search_parameters(problem, kernel, family, grid, n_grid, M_max, rule="fgreedy", eps_G=1e-6,
-                      pivot_tol=1e-12, cache_dir=None):
+                      pivot_tol=1e-12, validation=None, cache_dir=None):
     """Shape parameters (eps_u, eps_p) chosen by the search of the thesis (shape_parameters.py):
     the greedy with ``rule`` is run for every pair of grid["u"] x grid["p"], and the pair with the
     smallest final training residual Res is returned (Cholesky breakdowns excluded). With
-    ``cache_dir`` the search is stored as <cache_dir>/<kernel>_<family>_<rule>_n<n_grid>_M<M_max>.json
-    and reused for the same settings."""
+    ``validation`` = dict(n_interior, n_boundary, seed) the pair with the smallest validation
+    residual Res_V is returned instead: the residuals of the final s_k on random points off the
+    candidate grid (shape_parameters.validation_points; for DIAG the divergence residual is
+    validated at the interior points). With ``cache_dir`` the search is stored as
+    <cache_dir>/<kernel>_<family>_<rule>_n<n_grid>_M<M_max>[_val].json and reused for the same
+    settings; the problem's ``parameters`` (if it has any, e.g. gamma of StokesVortex) are part of
+    the cache settings."""
     tau_u, tau_p = matern_orders(kernel)
     XL, XB = problem.collocation_points(n_grid)
+    make_validation = None
+    if validation is not None:
+        VL, VB = SP.validation_points(problem.lows, problem.highs, **validation)
+        make_validation = lambda k: StokesGreedyProblem(k, problem.f_func, problem.u_exact, VL, VB)
     cache = None
     if cache_dir is not None:
-        cache = os.path.join(cache_dir, f"{kernel}_{family}_{rule}_n{n_grid}_M{M_max}.json")
+        cache = os.path.join(cache_dir, f"{kernel}_{family}_{rule}_n{n_grid}_M{M_max}"
+                                        f"{'' if validation is None else '_val'}.json")
     choice = SP.resolve_kernel(
         SP.KernelSpec(kernel, family, search=grid), 2, problem.nu, time=False,
         make_problem=lambda k: StokesGreedyProblem(k, problem.f_func, problem.u_exact, XL, XB),
         M_max=M_max, rule=rule, eps_G=eps_G, greedy_options=dict(pivot_tol=pivot_tol), cache=cache,
-        cache_key=dict(problem=type(problem).__name__, n_grid=n_grid, tau=[tau_u, tau_p]),
-        build_kernel=lambda eps: build_kernel(kernel, family, eps["u"], eps["p"], tau_u, tau_p, problem.nu))
+        cache_key=dict(problem=type(problem).__name__, n_grid=n_grid, tau=[tau_u, tau_p],
+                       **getattr(problem, "parameters", {})),
+        build_kernel=lambda eps: build_kernel(kernel, family, eps["u"], eps["p"], tau_u, tau_p, problem.nu),
+        make_validation=make_validation, validation_key=validation)
     print(choice.search.table())
     print(choice.describe())
     return choice.eps["u"], choice.eps["p"]
