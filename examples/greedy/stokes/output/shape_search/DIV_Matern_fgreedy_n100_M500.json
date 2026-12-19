@@ -1,0 +1,529 @@
+{
+ "settings": {
+  "spec": {
+   "velocity": "DIV",
+   "family": "Matern",
+   "eps": null,
+   "search": {
+    "u": [
+     3.5,
+     3.75,
+     4.0,
+     4.25,
+     4.5
+    ],
+    "p": [
+     10.0,
+     11.0,
+     12.0,
+     13.0,
+     14.0
+    ]
+   }
+  },
+  "dim": 2,
+  "nu": 1.0,
+  "pressure": true,
+  "time": false,
+  "M_max": 500,
+  "rule": "fgreedy",
+  "eps_G": 1e-06,
+  "greedy_options": {
+   "pivot_tol": 1e-12
+  },
+  "cache_key": {
+   "problem": "StokesVortex",
+   "n_grid": 100,
+   "tau": [
+    3.5,
+    3.5
+   ],
+   "gamma": 50.0,
+   "a": 0.5,
+   "b": 0.5,
+   "C_u": 39.04358671576409,
+   "C_p": 16.48721270700128,
+   "C": 0.0,
+   "nu": 1.0
+  }
+ },
+ "best": 11,
+ "time": 63.836033799999996,
+ "entries": [
+  {
+   "eps": {
+    "u": 3.5,
+    "p": 10.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.5756255590217783,
+   "res": {
+    "L": 2.5756255590217783,
+    "B": 1.1655987894714832e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.652042499999993,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.5,
+    "p": 11.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.6694754620471546,
+   "res": {
+    "L": 2.6694754620471546,
+    "B": 1.088803405157129e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.669701400000008,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.5,
+    "p": 12.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.778986995365675,
+   "res": {
+    "L": 2.778986995365675,
+    "B": 1.8228473867860907e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5863402999999607,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.5,
+    "p": 13.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.8112872621808886,
+   "res": {
+    "L": 2.8112872621808886,
+    "B": 1.1795322770774245e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.4664902999999185,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.5,
+    "p": 14.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 3.1557153256546844,
+   "res": {
+    "L": 3.1557153256546844,
+    "B": 1.0167813518546208e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.4949282999999696,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.75,
+    "p": 10.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.6065322286423975,
+   "res": {
+    "L": 2.6065322286423975,
+    "B": 1.2819984051785368e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5610936000000493,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.75,
+    "p": 11.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.506932702158888,
+   "res": {
+    "L": 2.506932702158888,
+    "B": 2.326740279536151e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5094415999999455,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.75,
+    "p": 12.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.5931245586645293,
+   "res": {
+    "L": 2.5931245586645293,
+    "B": 1.2586053956701959e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.558746499999984,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.75,
+    "p": 13.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.7599512426829937,
+   "res": {
+    "L": 2.7599512426829937,
+    "B": 1.0307940314573874e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.6849423999999544,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 3.75,
+    "p": 14.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 3.012236303160617,
+   "res": {
+    "L": 3.012236303160617,
+    "B": 1.2712458427146106e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.536701100000073,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.0,
+    "p": 10.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.553518993276882,
+   "res": {
+    "L": 2.553518993276882,
+    "B": 1.543779688699313e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.4921831999999995,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.0,
+    "p": 11.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.5016889761021424,
+   "res": {
+    "L": 2.5016889761021424,
+    "B": 1.4274022957741261e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5385506000000078,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.0,
+    "p": 12.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.629748943580561,
+   "res": {
+    "L": 2.629748943580561,
+    "B": 9.220341307841209e-07
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.6230928999999605,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.0,
+    "p": 13.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.7140512421252443,
+   "res": {
+    "L": 2.7140512421252443,
+    "B": 2.7443212471483225e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5357308000000103,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.0,
+    "p": 14.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.5582876799519987,
+   "res": {
+    "L": 2.5582876799519987,
+    "B": 8.296726510614436e-07
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.541791699999976,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.25,
+    "p": 10.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.767658391654025,
+   "res": {
+    "L": 2.767658391654025,
+    "B": 1.7366537359357694e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5187855000000354,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.25,
+    "p": 11.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.5833487655299967,
+   "res": {
+    "L": 2.5833487655299967,
+    "B": 1.068263104081236e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5046409000000267,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.25,
+    "p": 12.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.5710558708743543,
+   "res": {
+    "L": 2.5710558708743543,
+    "B": 9.836203029222702e-07
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5315590999999813,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.25,
+    "p": 13.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.598985870819177,
+   "res": {
+    "L": 2.598985870819177,
+    "B": 8.204071760397254e-07
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.480318699999998,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.25,
+    "p": 14.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.683955449683596,
+   "res": {
+    "L": 2.683955449683596,
+    "B": 1.1426005226754224e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.505392400000005,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.5,
+    "p": 10.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.7144325262499773,
+   "res": {
+    "L": 2.7144325262499773,
+    "B": 1.2586385437104523e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5716154000000415,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.5,
+    "p": 11.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.583096928612504,
+   "res": {
+    "L": 2.583096928612504,
+    "B": 1.3502013794994755e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.657408299999929,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.5,
+    "p": 12.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.5881214016790373,
+   "res": {
+    "L": 2.5881214016790373,
+    "B": 1.2449667717741354e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.5559670000000096,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.5,
+    "p": 13.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.6659508564344985,
+   "res": {
+    "L": 2.6659508564344985,
+    "B": 1.3108158585950745e-06
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.509945900000048,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 4.5,
+    "p": 14.0
+   },
+   "termination": "M_max",
+   "message": "",
+   "res_all": 2.638045171511433,
+   "res": {
+    "L": 2.638045171511433,
+    "B": 8.844672353697109e-07
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 500,
+   "k": 250,
+   "time": 2.544541200000026,
+   "admissible": true
+  }
+ ]
+}

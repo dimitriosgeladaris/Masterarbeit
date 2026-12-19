@@ -43,8 +43,8 @@ blocks of K_Lambda (eqs. ns_linearized_cross_blocks, ns_linearized_momentum_bloc
 the rows and columns of the linearized momentum functionals mu depend on the iterate.
 
 Burgers. With d = 1, no pressure and no divergence constraint, the same class solves the
-viscous Burgers equation d_t u + u d_s u - nu d_s^2 u = f (Remark "Stokes and Burgers
-equations" in the experiments): Lambda = (Lambda_Lt, Lambda_B, Lambda_B0 | Lambda_U, Lambda_G).
+viscous Burgers equation d_t u + u d_s u - nu d_s^2 u = f (Remark "Stokes and Burgers"
+in the experiments): Lambda = (Lambda_Lt, Lambda_B, Lambda_B0 | Lambda_U, Lambda_G).
 
 Structure
 ---------
@@ -65,8 +65,9 @@ grad_mask[j] -> J_j;  P_tilde -> P~;  J_U, J_G -> J_U, J_G (eq. ns_linearized_cr
 
 Additions to the thesis
 -----------------------
-* nugget, lin_nugget: optional regularization of K_Lambda and of A K_Lambda A^T
-  (zero by default).
+* nugget: optional regularization K_Lambda + eta I (absolute, eps of the Forschungsarbeit;
+  zero by default). self.K holds the regularized matrix, so merit, linearized systems and
+  Gauss--Newton updates all belong to the same problem (see optimal_recovery).
 * first_linear_solve: the first Gauss--Newton solve from z~ = 0 (an unsteady Stokes problem,
   after eq. ns_newton_collocation), for tests and as an optional initial guess.
 * Coinciding points are detected after rounding to 12 decimals (``_point_keys``).
@@ -97,20 +98,20 @@ class NavierStokesRecovery(ReducedRecoveryProblem, KernelExpansionModel):
     boundary_points   : X_B on the lateral boundary (t > 0).
     initial_points    : X_B0 at t = 0 (closure of Omega).
     divergence_points : X_D (componentwise kernel only; may coincide with momentum points).
-    nugget            : optional relative regularization of the Cholesky factor of K_Lambda.
-    lin_nugget        : the same for A K_Lambda A^T (both not in the thesis; zero by default).
+    nugget            : optional regularization eta: K_Lambda + eta I (absolute, not in the
+                        thesis; zero by default). Used by every step of Gauss--Newton.
     """
 
     # -------------------------------------------- 1. functional family
     def __init__(self, kernel, f_func, g_func, u0_func, momentum_points, boundary_points,
-                 initial_points, divergence_points=None, nugget=0.0, lin_nugget=0.0):
+                 initial_points, divergence_points=None, nugget=0.0):
         if not kernel.has_time:
             raise ValueError("NavierStokesRecovery needs a space--time kernel (time_kernel set).")
         d = kernel.dim
         self.kernel = kernel
         self.d = d
         self.f_func, self.g_func, self.u0_func = f_func, g_func, u0_func
-        self.nugget, self.lin_nugget = nugget, lin_nugget
+        self.nugget = float(nugget)
         XL = np.atleast_2d(np.asarray(momentum_points, float))
         XB = np.atleast_2d(np.asarray(boundary_points, float))
         XB0 = np.atleast_2d(np.asarray(initial_points, float))
@@ -188,11 +189,22 @@ class NavierStokesRecovery(ReducedRecoveryProblem, KernelExpansionModel):
         self.R = sp.csr_matrix((vals, (rows, cols)), shape=(NL * d * d, self.nG))
 
     # -------------------------------------------------- 2. assembly
-    def assemble(self):
+    def assemble(self, gram=None, solver=None):
         """Assemble K_Lambda once, its Cholesky factor and the target vector r
-        (eq. ns_constraint_map). K_Lambda does not change during the iteration."""
-        self.K = assemble_gram(self.kernel, self.groups)
-        self.K_solver = SPDSolver(self.K, nugget=self.nugget)
+        (eq. ns_constraint_map). K_Lambda does not change during the iteration.
+
+        The greedy methods pass K_Lambda (``gram``, in the order of ``self.groups``, without
+        nugget) and/or an existing factorization of K_Lambda + nugget I (``solver``, e.g.
+        optimal_recovery.FactorSolver) instead.
+
+        self.K is the regularized matrix K_Lambda + nugget I, the one matrix of the merit, the
+        linearized systems and the Gauss--Newton updates.
+        """
+        K = assemble_gram(self.kernel, self.groups) if gram is None else np.asarray(gram, float)
+        if self.nugget:
+            K = K + self.nugget * np.eye(K.shape[0])
+        self.K = K
+        self.K_solver = SPDSolver(self.K) if solver is None else solver
         d = self.d
         parts = [_values(self.f_func, self.g["Lt"].points, d).ravel(),
                  _values(self.g_func, self.g["B"].points, d).ravel(),
@@ -294,11 +306,25 @@ class NavierStokesRecovery(ReducedRecoveryProblem, KernelExpansionModel):
         self.coeffs = self.result.coeffs
         return self.result
 
+    def free_values(self, field):
+        """Lambda~(v): the retained free functionals (z_U, z_G) of a field v, in the order of z~.
+
+        ``field`` is any object with velocity(X) and gradient(X) (e.g. a fitted model of other
+        point sets). The greedy methods use Lambda~_k(s_{k-1}) as the Gauss--Newton initial
+        guess (Section subsec:ns_cyclic_greedy). Omitted (d, d) entries are not part of z~.
+        """
+        if self.NL == 0:
+            return np.zeros(0)
+        XL = self.g["U"].points
+        U = np.asarray(field.velocity(XL), float).reshape(self.NL, self.d)
+        G = np.asarray(field.gradient(XL), float).reshape(self.NL, self.d * self.d)
+        return np.concatenate([U.ravel(), G[self.grad_mask]])
+
     def first_linear_solve(self):
         """Data z~_GN of the first Gauss--Newton solve from z~ = 0 (for verification).
 
         At z~ = 0, U_j = G_j = 0, so this is the unsteady Stokes collocation problem
-        (after eq. ns_newton_collocation). Unlike gauss_newton_step, lin_nugget is not used.
+        (after eq. ns_newton_collocation).
         """
         zt = np.zeros(self.M - self.n)
         J = self.jacobian(zt)

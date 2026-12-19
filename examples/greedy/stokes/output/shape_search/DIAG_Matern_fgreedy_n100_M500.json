@@ -1,0 +1,554 @@
+{
+ "settings": {
+  "spec": {
+   "velocity": "DIAG",
+   "family": "Matern",
+   "eps": null,
+   "search": {
+    "u": [
+     1.0,
+     1.25,
+     1.5,
+     1.75,
+     2.0
+    ],
+    "p": [
+     3.0,
+     3.5,
+     4.0,
+     4.5,
+     5.0
+    ]
+   }
+  },
+  "dim": 2,
+  "nu": 1.0,
+  "pressure": true,
+  "time": false,
+  "M_max": 500,
+  "rule": "fgreedy",
+  "eps_G": 1e-06,
+  "greedy_options": {
+   "pivot_tol": 1e-12
+  },
+  "cache_key": {
+   "problem": "StokesVortex",
+   "n_grid": 100,
+   "tau": [
+    3.5,
+    3.5
+   ],
+   "gamma": 50.0,
+   "a": 0.5,
+   "b": 0.5,
+   "C_u": 39.04358671576409,
+   "C_p": 16.48721270700128,
+   "C": 0.0,
+   "nu": 1.0
+  }
+ },
+ "best": 12,
+ "time": 93.66113489999998,
+ "entries": [
+  {
+   "eps": {
+    "u": 1.0,
+    "p": 3.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[283] would give M = 501 > M_max = 500",
+   "res_all": 6.864682376996849,
+   "res": {
+    "L": 6.864682376996849,
+    "D": 0.030649732309527167,
+    "B": 2.4801621023442915e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.7971731999999747,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.0,
+    "p": 3.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[36] would give M = 501 > M_max = 500",
+   "res_all": 7.455461060735296,
+   "res": {
+    "L": 7.455461060735296,
+    "D": 0.03188095256832213,
+    "B": 1.283345175180081e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.7520134999999755,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.0,
+    "p": 4.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[60] would give M = 501 > M_max = 500",
+   "res_all": 7.824338913441734,
+   "res": {
+    "L": 7.824338913441734,
+    "D": 0.031016271551607133,
+    "B": 1.9469114291179093e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.563652500000103,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.0,
+    "p": 4.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[293] would give M = 501 > M_max = 500",
+   "res_all": 8.344234776455865,
+   "res": {
+    "L": 8.344234776455865,
+    "D": 0.03129272105497449,
+    "B": 1.3919182534341946e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.6822484000000486,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.0,
+    "p": 5.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[97] would give M = 501 > M_max = 500",
+   "res_all": 9.347495428944203,
+   "res": {
+    "L": 9.347495428944203,
+    "D": 0.03417446379152267,
+    "B": 1.4065558536978786e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.762923600000022,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.25,
+    "p": 3.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[370] would give M = 501 > M_max = 500",
+   "res_all": 6.588302450299673,
+   "res": {
+    "L": 6.588302450299673,
+    "D": 0.03212044945495762,
+    "B": 1.7516589211718444e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.751041099999952,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.25,
+    "p": 3.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[292] would give M = 501 > M_max = 500",
+   "res_all": 6.887022690562474,
+   "res": {
+    "L": 6.887022690562474,
+    "D": 0.03123952164396382,
+    "B": 2.289126827016749e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.6775231000000304,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.25,
+    "p": 4.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[80] would give M = 501 > M_max = 500",
+   "res_all": 7.260962627129379,
+   "res": {
+    "L": 7.260962627129379,
+    "D": 0.03522085053047519,
+    "B": 1.6119720057005963e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.628907199999958,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.25,
+    "p": 4.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[359] would give M = 501 > M_max = 500",
+   "res_all": 7.20283558292663,
+   "res": {
+    "L": 7.20283558292663,
+    "D": 0.03569430605928403,
+    "B": 2.5045462124799424e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.735413499999936,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.25,
+    "p": 5.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[216] would give M = 501 > M_max = 500",
+   "res_all": 7.83430430604845,
+   "res": {
+    "L": 7.83430430604845,
+    "D": 0.03401249129009898,
+    "B": 1.687420563882636e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.675161800000069,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.5,
+    "p": 3.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[205] would give M = 501 > M_max = 500",
+   "res_all": 6.887749430882353,
+   "res": {
+    "L": 6.887749430882353,
+    "D": 0.03367131900111797,
+    "B": 3.1254804895138566e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.712575900000047,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.5,
+    "p": 3.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[99] would give M = 501 > M_max = 500",
+   "res_all": 6.745127458794355,
+   "res": {
+    "L": 6.745127458794355,
+    "D": 0.0329152345229744,
+    "B": 1.7659016663365306e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.6636650000000373,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.5,
+    "p": 4.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[298] would give M = 501 > M_max = 500",
+   "res_all": 6.4964008851086685,
+   "res": {
+    "L": 6.4964008851086685,
+    "D": 0.029574396400327885,
+    "B": 1.6953482363474774e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.6095996999999898,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.5,
+    "p": 4.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[128] would give M = 501 > M_max = 500",
+   "res_all": 6.754400530599023,
+   "res": {
+    "L": 6.754400530599023,
+    "D": 0.03210173498118962,
+    "B": 2.1185891771634467e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.805375799999979,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.5,
+    "p": 5.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[116] would give M = 501 > M_max = 500",
+   "res_all": 7.111934040123801,
+   "res": {
+    "L": 7.111934040123801,
+    "D": 0.03322304414476207,
+    "B": 1.6574446810923432e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.830595799999969,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.75,
+    "p": 3.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[68] would give M = 501 > M_max = 500",
+   "res_all": 7.100058930251217,
+   "res": {
+    "L": 7.100058930251217,
+    "D": 0.03942941028745395,
+    "B": 3.830449596548922e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.6397733000000017,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.75,
+    "p": 3.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[305] would give M = 501 > M_max = 500",
+   "res_all": 7.258787249086603,
+   "res": {
+    "L": 7.258787249086603,
+    "D": 0.032387266640348855,
+    "B": 1.901463464966676e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.7478886000000102,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.75,
+    "p": 4.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[309] would give M = 501 > M_max = 500",
+   "res_all": 6.6555394697646815,
+   "res": {
+    "L": 6.6555394697646815,
+    "D": 0.0318287349760249,
+    "B": 1.8273234979069862e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.7170982000000095,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.75,
+    "p": 4.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[180] would give M = 501 > M_max = 500",
+   "res_all": 6.748494845671573,
+   "res": {
+    "L": 6.748494845671573,
+    "D": 0.03361329131750779,
+    "B": 2.5776052103750227e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 4.3136491000000206,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 1.75,
+    "p": 5.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[292] would give M = 501 > M_max = 500",
+   "res_all": 6.675124771901652,
+   "res": {
+    "L": 6.675124771901652,
+    "D": 0.0305283667135825,
+    "B": 1.942138321792554e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.9363058999999794,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 2.0,
+    "p": 3.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[332] would give M = 501 > M_max = 500",
+   "res_all": 7.877914514543553,
+   "res": {
+    "L": 7.877914514543553,
+    "D": 0.04714293934971181,
+    "B": 3.602725524794858e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.7991948000000093,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 2.0,
+    "p": 3.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[104] would give M = 501 > M_max = 500",
+   "res_all": 7.409362887474624,
+   "res": {
+    "L": 7.409362887474624,
+    "D": 0.04245902384671041,
+    "B": 2.345220857187073e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.759282600000006,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 2.0,
+    "p": 4.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[254] would give M = 501 > M_max = 500",
+   "res_all": 7.223031376690614,
+   "res": {
+    "L": 7.223031376690614,
+    "D": 0.03218188420792245,
+    "B": 2.2455148131368104e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.8227942000000894,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 2.0,
+    "p": 4.5
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[291] would give M = 501 > M_max = 500",
+   "res_all": 6.948050728276372,
+   "res": {
+    "L": 6.948050728276372,
+    "D": 0.031237980464878135,
+    "B": 2.1582683104566637e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.618809400000032,
+   "admissible": true
+  },
+  {
+   "eps": {
+    "u": 2.0,
+    "p": 5.0
+   },
+   "termination": "M_max_exceeded",
+   "message": "selecting B[103] would give M = 501 > M_max = 500",
+   "res_all": 6.735200575261139,
+   "res": {
+    "L": 6.735200575261139,
+    "D": 0.029958354456274705,
+    "B": 1.3231954419955282e-05
+   },
+   "res_val_all": null,
+   "res_val": null,
+   "M": 499,
+   "k": 312,
+   "time": 3.652692800000068,
+   "admissible": true
+  }
+ ]
+}

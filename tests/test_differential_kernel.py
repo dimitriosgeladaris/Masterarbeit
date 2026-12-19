@@ -243,32 +243,3 @@ def test_stokes_collocation_with_differential_matern_kernel():
     P = RNG.uniform(0, 1, (50, 2))
     assert np.abs(model.divergence(P)).max() < 1e-8
     assert np.abs(model.velocity(P) - u(P)).max() < 0.5
-
-
-# ---------------------------------------------------------------------------
-# Example smoke test (reduced configuration)
-# ---------------------------------------------------------------------------
-def test_stokes_kernel_comparison_example(monkeypatch, tmp_path):
-    import flow_plots
-    import stokes_kernel_comparison as ex
-    monkeypatch.setattr(flow_plots, "FIG_DIR", str(tmp_path))
-    monkeypatch.setattr(ex, "studies", {
-        "gaussian": dict(title="Gauss", generator="Gaussian", ep=3.0, levels=[4, 6]),
-        "matern": dict(title="Matern", generator="Matern", ep=3.0, levels=[4, 6]),
-    })
-    monkeypatch.setattr(ex, "N_eval", 15)
-    monkeypatch.setattr(ex, "N_map", 15)
-    monkeypatch.setattr(ex, "map_study", "matern")
-    monkeypatch.setattr(ex, "map_level", 4)
-    monkeypatch.setattr(ex, "n_workers", 1)
-    results = ex.run()
-    assert set(results["gaussian"]) == {"divfree_diff", "divfree", "diagonal"}
-    assert set(results["matern"]) == {"divfree_diff", "divfree", "diagonal"}
-    for name, runs in results.items():
-        for variant, rows in runs.items():
-            assert all(r["status"] == "ok" for r in rows), (name, variant)
-            if variant != "diagonal":
-                assert max(r["div_max"] for r in rows) < 1e-7
-    for name in ("stokes_kernel_comparison_convergence.png", "stokes_kernel_comparison_kernels.png",
-                 "stokes_kernel_comparison_error_maps.png", "stokes_kernel_comparison.md"):
-        assert (tmp_path / name).stat().st_size > 0

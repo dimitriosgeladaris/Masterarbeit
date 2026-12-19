@@ -32,7 +32,9 @@ Structure
    Functionals, points and components are selected exclusively through
    kernels.VelocityPressureKernel.block.
 2. SPDSolver: Cholesky factorization of K_Lambda (merit, final coefficients) and of
-   A K_Lambda A^T (Gauss--Newton step).
+   A K_Lambda A^T (Gauss--Newton step). FactorSolver: the same interface for an inverse
+   Cholesky factor that already exists in another ordering (the incremental factor of the
+   greedy methods).
 3. ReducedRecoveryProblem: rho, Phi, A K_Lambda A^T and z~_GN (Section
    sec:abstract_non_linear_recovery). Problem classes supply p~ and J_p~, e.g.
    navier_stokes.NavierStokesRecovery with p~ = P~ (eq. ns_reduced_recovery).
@@ -42,7 +44,8 @@ Notation (code -> thesis)
 -------------------------
 K -> K_Lambda,  P_tilde -> p~ (P~ in the Navier--Stokes section),  jacobian -> J_p~,
 zt -> z~,  delta -> Delta z~,  b -> b^old (eq. lambda_lin),  c -> solution of
-K^lin c = b^old,  dderiv -> d_k (eq. descent),  coeffs -> a = K_Lambda^{-1} rho(z~_out).
+K^lin c = b^old,  dderiv -> d_k = grad Phi(z~)^T Delta z~ (left-hand side of eq. descent),
+coeffs -> a = K_Lambda^{-1} rho(z~_out).
 
 Additions to the thesis (numerical, not part of the theory)
 -----------------------------------------------------------
@@ -52,6 +55,12 @@ Additions to the thesis (numerical, not part of the theory)
   backtracking steps and checks for non-finite values (see there).
 * SPDSolver: symmetric diagonal scaling (does not change any result) and an optional
   nugget (changes the problem; zero by default).
+* Nugget (not in the thesis): the problem classes put the regularized Gram matrix
+  K_Lambda + eta I (absolute, eps of the Forschungsarbeit) into ``self.K``. Merit, linearized
+  systems A (K_Lambda + eta I) A^T and z~^GN all use this one matrix, i.e. the iteration is
+  Algorithm alg:gn_recovery for the kernel matrix K_Lambda + eta I, and Lemma gn_descent (the
+  directional derivative used by the Armijo test) holds exactly. No second nugget is needed:
+  A A^T = I + J J^T >= I gives A (K + eta I) A^T >= eta I.
 
 Dimitrios Geladaris 12/2026
 """
@@ -175,12 +184,15 @@ class SPDSolver:
     are the same, but the scaling removes the large differences in magnitude between
     value, gradient and momentum functionals.
 
-    ``nugget`` adds nugget * I to the scaled matrix, i.e. nugget * diag(K) to K. This is a
-    regularization that is not part of the thesis; it is zero by default.
+    ``nugget`` adds nugget * I to K (absolute, eps of the Forschungsarbeit), before the
+    scaling: the factor is that of K + nugget I. This is a regularization that is not part of
+    the thesis; it is zero by default.
     """
 
     def __init__(self, K, nugget=0.0):
         K = np.asarray(K, dtype=float)
+        if nugget:
+            K = K + nugget * np.eye(K.shape[0])
         diag = np.diag(K).copy()
         if np.any(diag <= 0):
             raise np.linalg.LinAlgError("Matrix has nonpositive diagonal entries.")
@@ -188,8 +200,6 @@ class SPDSolver:
         self.scale = 1.0 / np.sqrt(diag)
         Ks = K * self.scale[:, None] * self.scale[None, :]
         Ks = 0.5 * (Ks + Ks.T)
-        if nugget:
-            Ks[np.diag_indices_from(Ks)] += nugget
         self.nugget = nugget
         try:
             self.L = sla.cholesky(Ks, lower=True, check_finite=True)
@@ -219,6 +229,63 @@ class SPDSolver:
                                  check_finite=False)
         return float(w @ w)
 
+    def inv_inner(self, a, b):
+        """a^T K^{-1} b = (L^{-1} S a)^T (L^{-1} S b) (two forward substitutions).
+
+        The same factorized form as ``inv_quadratic``, so that the directional derivative of the
+        merit is evaluated consistently with Phi itself.
+        """
+        w = sla.solve_triangular(self.L, np.column_stack([self.scale * np.asarray(a, dtype=float),
+                                                          self.scale * np.asarray(b, dtype=float)]),
+                                 lower=True, check_finite=False)
+        return float(w[:, 0] @ w[:, 1])
+
+
+class FactorSolver(SPDSolver):
+    """SPDSolver built from an existing inverse Cholesky factor, possibly in another ordering.
+
+    Used by the greedy methods (src/greedy.py), which extend the inverse Cholesky factor of
+    K_Lambda row by row in selection order instead of factorizing K_Lambda (as the f-greedy of the
+    Forschungsarbeit). The factor satisfies
+        K_f + nugget I = L L^T,   C = L^{-1},   (K_f + nugget I)^{-1} = C^T C,
+    where K_f is K_Lambda in *factor order* (no scaling; the nugget is absolute, as in
+    SPDSolver). The solver classes (StokesCollocation, NavierStokesRecovery) group the
+    functionals by type (solver order). ``perm`` maps the two:
+        b_factor = b_solver[perm],   i.e. factor row f is the solver functional perm[f].
+    solve and inv_quadratic take and return vectors in solver order, exactly as SPDSolver
+    does for the matrix K_solver = K_f permuted back.
+    """
+
+    def __init__(self, C, perm=None, nugget=0.0):
+        self.C = np.asarray(C, dtype=float)
+        self.n = self.C.shape[0]
+        self.perm = np.arange(self.n) if perm is None else np.asarray(perm, dtype=int)
+        if self.perm.shape != (self.n,):
+            raise ValueError("C and perm must have matching sizes.")
+        self.nugget = float(nugget)
+        # diag(L) = 1 / diag(C): the lower bound of SPDSolver, here for the unscaled matrix.
+        dC = np.diag(self.C)
+        self.cond_estimate = float((dC.max() / dC.min()) ** 2) if self.n else 1.0
+
+    def solve(self, b):
+        """K^{-1} b = C^T (C b) (alpha = C^T C rhs in the Forschungsarbeit)."""
+        b = np.asarray(b, dtype=float)
+        x = self.C.T @ (self.C @ b[self.perm])
+        out = np.empty_like(x)
+        out[self.perm] = x
+        return out
+
+    def inv_quadratic(self, b):
+        """b^T K^{-1} b = ||C b||_2^2."""
+        w = self.C @ np.asarray(b, dtype=float)[self.perm]
+        return float(w @ w)
+
+    def inv_inner(self, a, b):
+        """a^T K^{-1} b = (C a)^T (C b)."""
+        w = self.C @ np.column_stack([np.asarray(a, dtype=float)[self.perm],
+                                      np.asarray(b, dtype=float)[self.perm]])
+        return float(w[:, 0] @ w[:, 1])
+
 
 # =============================================================================
 # 3. The reduced nonlinear recovery problem (Section sec:abstract_non_linear_recovery)
@@ -230,7 +297,8 @@ class ReducedRecoveryProblem:
     functionals lambda_0 first, and the constraint map is p(z) = z_0 + p~(z~)
     (eq. partially_affine), z = (z_0, z~), z_0 in R^n.
 
-    Subclasses set ``self.K`` (K_Lambda, M x M), ``self.K_solver`` (SPDSolver of K),
+    Subclasses set ``self.K`` (K_Lambda, M x M, including a nugget if any: every quantity of
+    the iteration uses this matrix), ``self.K_solver`` (a factorization of exactly self.K),
     ``self.r`` (n,), ``self.n``, ``self.M`` and implement ``P_tilde`` (p~) and
     ``jacobian`` (J_p~, n x (M - n), dense or sparse).
     The default ``linearized_system`` forms A K A^T densely; problem classes may
@@ -243,7 +311,6 @@ class ReducedRecoveryProblem:
     r: np.ndarray
     K: np.ndarray
     K_solver: SPDSolver
-    lin_nugget: float = 0.0       # nugget of A K A^T (not in the thesis; zero by default)
 
     def P_tilde(self, zt):
         """p~(z~) in R^n."""
@@ -263,6 +330,20 @@ class ReducedRecoveryProblem:
         Phi(z~) is the squared RKHS norm of the interpolant s_{rho(z~)} (Theorem gi_minimum).
         """
         return self.K_solver.inv_quadratic(self.rho(zt))
+
+    def directional_derivative(self, zt, delta, J):
+        """d = grad Phi(z~)^T Delta = 2 rho(z~)^T K^{-1} J_rho(z~) Delta (left-hand side of eq. descent).
+
+        J_rho = [-J_p~; I] (after eq. gn_subproblem), so J_rho Delta = (-J_p~ Delta, Delta).
+        Evaluated with the factor of K as (L^{-1} rho)^T (L^{-1} J_rho Delta), the form of the merit
+        itself. In exact arithmetic it equals -2 (Phi - b^T c) (Lemma gn_descent), but that form
+        subtracts two numbers of size Phi, and b^T c carries the round-off of the solve with K^lin;
+        near a minimizer the difference is then dominated by round-off and can have the wrong
+        sign. The left-hand side is the derivative along the computed Delta, which is what the
+        Armijo test compares with.
+        """
+        Jrho_delta = np.concatenate([-(J @ delta), delta])
+        return 2.0 * self.K_solver.inv_inner(self.rho(zt), Jrho_delta)
 
     def A_matrix(self, J):
         """A = [I_n  J] (eq. A_factorisation) as a dense array (for checks; never needed by the iteration)."""
@@ -345,7 +426,7 @@ def gauss_newton_step(problem, zt):
     J = problem.jacobian(zt)
     b = problem.r - problem.P_tilde(zt) + J @ zt
     Klin = problem.linearized_system(zt, J)
-    c = SPDSolver(Klin, nugget=problem.lin_nugget).solve(b)
+    c = SPDSolver(Klin).solve(b)
     zt_gn = problem.gn_free_data(c, J)
     return zt_gn - zt, c, b, J
 
@@ -358,8 +439,9 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
     mode='armijo' : Algorithm alg:gn_recovery. The step length alpha in {1, beta, beta^2, ...}
                     is the largest one with the Armijo condition (eq. armijo)
                         Phi(z~ + alpha Delta) <= Phi(z~) + sigma alpha d,
-                    where d = -2 (Phi(z~) - b^T c) < 0 is the directional derivative of
-                    Phi along Delta (Lemma gn_descent).
+                    where d = grad Phi(z~)^T Delta = 2 rho^T K^{-1} J_rho Delta < 0 is the
+                    directional derivative of Phi along Delta (left-hand side of eq.
+                    descent, ReducedRecoveryProblem.directional_derivative).
     mode='full'   : full Gauss--Newton steps, alpha = 1 (the update z~^GN after eq.
                     gn_subproblem). Not part of the algorithm; kept for comparison.
 
@@ -369,7 +451,9 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
       'converged'          ||Delta|| <= tol (1 + ||z~||), as in Algorithm alg:gn_recovery.
       'converged_merit'    (armijo only, not in the thesis) -d <= merit_rtol max(Phi, 1):
                            the predicted decrease is below the floating-point resolution
-                           of Phi, so the Armijo test would be decided by round-off.
+                           of Phi, so the Armijo test would be decided by round-off. This
+                           includes d >= 0: the computed Delta is not a descent direction
+                           to working accuracy (in exact arithmetic d < 0, Lemma gn_descent).
       'max_iter'           k_max steps without convergence.
       'line_search_failed' (not in the thesis) no alpha >= beta^max_backtracks accepted.
                            In exact arithmetic the backtracking terminates (Remark armijo).
@@ -394,7 +478,7 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
         callback(0, zt)
     for k in range(max_iter):
         # Lines 4-10: search direction from the linearized recovery problem.
-        delta, c, b, _ = gauss_newton_step(problem, zt)
+        delta, c, b, J = gauss_newton_step(problem, zt)
         step_norm = float(np.linalg.norm(delta))
         if not np.isfinite(step_norm):
             termination = "nonfinite"
@@ -406,12 +490,13 @@ def gauss_newton(problem, zt0=None, mode="armijo", tol=1e-8, max_iter=50,
             termination = "converged"
             break
         alpha, n_bt = 1.0, 0
-        # Line 14: directional derivative of Phi along delta (eq. descent), at no extra cost.
-        dderiv = -2.0 * (phi - float(b @ c))
+        # Line 14: directional derivative of Phi along delta, from the left-hand side of eq. descent
+        # (not -2 (Phi - b^T c): cancellation near a minimizer, see directional_derivative).
+        dderiv = problem.directional_derivative(zt, delta, J)
         if mode == "armijo" and -dderiv <= merit_rtol * max(phi, 1.0):
             # Safeguard (not in the thesis): the predicted decrease is below the precision
-            # with which Phi (and the Armijo test) can be evaluated, so z~ is stationary
-            # to working accuracy.
+            # with which Phi (and the Armijo test) can be evaluated, or the computed delta is
+            # no descent direction (d >= 0), so z~ is stationary to working accuracy.
             history.append(dict(iter=k, merit=phi, step_norm=step_norm, alpha=0.0,
                                 backtracks=0, merit_new=phi, dderiv=dderiv,
                                 time=perf_counter() - t_start))
