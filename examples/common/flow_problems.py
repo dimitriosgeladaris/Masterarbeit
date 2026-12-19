@@ -158,20 +158,12 @@ class BurgersSine:
         """Random collocation points of Chen et al. (collocation/burgers, sampling = "random").
 
         M_interior points uniform in [-1, 1] x (0, 1] (no interior point on t = 0) and M_boundary
-        points uniform by arc length on {t = 0} u {x = -1} u {x = 1}. Returns X_{L^t}, X_B, X_{B_0}.
+        points uniform by arc length on {t = 0} u {x = -1} u {x = 1} (grids.random_space_time_by_length).
+        Returns X_{L^t}, X_B, X_{B_0}.
         """
         d = self.domain
-        rng = np.random.default_rng(seed)
-        (t0, t1), (x0, x1) = (d["t_min"], d["t_max"]), (d["x_min"], d["x_max"])
-        X_L = np.column_stack([t1 - rng.uniform(0.0, t1 - t0, M_interior), rng.uniform(x0, x1, M_interior)])
-        # Arc length on the boundary: [0, x1 - x0) bottom, then the left and the right side.
-        s = rng.uniform(0.0, (x1 - x0) + 2 * (t1 - t0), M_boundary)
-        bottom = s < x1 - x0
-        X_B0 = np.column_stack([np.full(bottom.sum(), t0), x0 + s[bottom]])
-        s = s[~bottom] - (x1 - x0)
-        left = s < t1 - t0
-        X_B = np.column_stack([t0 + np.where(left, s, s - (t1 - t0)), np.where(left, x0, x1)])
-        return X_L, X_B, X_B0
+        return grids.random_space_time_by_length([d["x_min"]], [d["x_max"]], M_interior, M_boundary,
+                                                 d["t_max"], t_min=d["t_min"], seed=seed)
 
     def test_set(self, n_test, n_test_t):
         """T_test x X_test: n_test equidistant points on [-1, 1] (x = +-1 included) at n_test_t

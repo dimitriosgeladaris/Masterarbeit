@@ -43,7 +43,8 @@ Additions to the thesis
 -----------------------
 * Boundary test points: for d >= 2 uniform on the boundary of the box w.r.t. surface measure
   (a face is chosen with probability proportional to its area, then a uniform point on it); for
-  d = 1 the boundary is {x_min, x_max}, so at most two boundary points (taken in this order).
+  d = 1 the boundary is {x_min, x_max}, so at most two boundary points (taken in this order);
+  grids.box_boundary_points.
 * The draws use a seeded numpy Generator, so a test set is reproducible from its arguments.
 
 Dimitrios Geladaris 12/2026
@@ -54,6 +55,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from greedy import evaluate_chunked
+from grids import box_boundary_points
 
 
 # =============================================================================
@@ -112,28 +114,6 @@ class TestSet:
     def describe(self):
         s = f"|X_test| = {self.n_space} ({self.n_boundary} on the boundary)"
         return s if self.times is None else s + f", |T_test| = {self.n_times}"
-
-
-def box_boundary_points(lows, highs, n, rng):
-    """n points on the boundary of the box prod_i [lows_i, highs_i].
-
-    d = 1: the end points x_min, x_max (in this order, n <= 2). d >= 2: uniform w.r.t. surface
-    measure; face {x_i = lows_i or highs_i} has area prod_{j != i} (highs_j - lows_j).
-    """
-    lows, highs = np.atleast_1d(np.asarray(lows, float)), np.atleast_1d(np.asarray(highs, float))
-    d = lows.size
-    n = int(n)
-    if d == 1:
-        if n > 2:
-            raise ValueError("The boundary of an interval has only two points (n_boundary <= 2).")
-        return np.array([lows, highs])[:n].reshape(n, 1)
-    widths = highs - lows
-    areas = np.array([np.prod(np.delete(widths, i)) for i in range(d)])
-    axis = rng.choice(d, size=n, p=areas / areas.sum())         # face normal direction
-    upper = rng.random(n) < 0.5                                 # x_i = highs_i or lows_i
-    P = rng.uniform(lows, highs, size=(n, d))
-    P[np.arange(n), axis] = np.where(upper, highs[axis], lows[axis])
-    return P
 
 
 def box_test_set(lows, highs, n_space, n_boundary, n_times=None, t_max=None, t_min=0.0, seed=0):

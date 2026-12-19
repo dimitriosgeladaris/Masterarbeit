@@ -50,12 +50,14 @@ For kernels a `KernelSpec` cannot build (e.g. `W = Phi_diff`, Matern generators 
 pass `build_kernel=lambda eps: ...` (eps: dict `u`, `p`, `t` -> value) to `resolve_kernel` or
 `search_shape_parameters`; the spec then only gives the grids and the labels. With
 `make_validation` (kernel -> the same greedy problem on validation points, e.g. from
-`shape_parameters.validation_points`) the search chooses by the validation residual `Res_V`
-(the same residuals at random points off the candidate grids) instead of `Res`; the Burgers
-script uses this (`validation` in its settings block). The experiment
-scripts use this through `model.search_parameters` (their own `model.build_kernel`): set
-`optimize_parameters = True` in the settings block to replace the tabulated shape parameters by
-the search over `search_grid` (stored in `<experiment>/output/shape_search/` and reused).
+`grids.random_box` / `grids.random_space_time_cylinder`) the search chooses by the validation
+residual `Res_V` (the same residuals at random points off the candidate grids) instead of `Res`.
+The experiment scripts use this through `model.search_parameters` (their own `model.build_kernel`):
+set `optimize_parameters = True` in the settings block to replace the tabulated shape parameters by
+the search over `search_grid` (stored in `<experiment>/output/shape_search/` and reused), and
+`validation = dict(n_interior, n_boundary[, n_initial], seed)` to choose by `Res_V` (`None`: by
+`Res`; searches with validation set are stored with suffix `_val`). Defaults: all three with
+validation set (their tables were chosen by `Res_V`; Stokes and Taylor--Green per selection rule).
 A hand-set kernel may also mix families per factor, e.g. `family=dict(u="Matern", p="Matern",
 t="Gaussian")`. Stationary Stokes: `resolve_kernel(..., time=False)`, `box_test_set` without
 `n_times`; Burgers: `pressure=False`, `TestErrors(test_set, u_ref)` without a pressure.

@@ -44,7 +44,7 @@ eps_u, eps_t = shape_parameters[family]
 # recoveries are excluded, and the pair with the smallest final validation residual Res_V is used
 # (src/shape_parameters.py): the residuals R_A of the final s_k at random points off the candidate
 # grid (validation: n_interior in (0, 1] x (-1, 1), n_boundary on x = +-1, n_initial on t = 0;
-# shape_parameters.validation_points). validation = None: smallest training residual Res on the
+# grids.random_space_time_cylinder). validation = None: smallest training residual Res on the
 # candidate grid instead, which is NOT RELIABLE HERE: narrow kernels (eps_u ~ 1/h ~ 40) satisfy the
 # equation at the candidates but not in between (overfitting to the grid). The search is stored in
 # output/shape_search/ and reused (5-15 min per pair at M_max = 3200).

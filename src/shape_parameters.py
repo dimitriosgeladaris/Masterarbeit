@@ -39,9 +39,9 @@ validation residual
     Res_V(s_k) = max_A max_{(t,x) in Omega_{V,A}} R_A[s_k](t, x)
 
 is chosen instead: Omega_{V,A} are random points of the region of condition A off the candidate
-grids (``validation_points``), and R_A is the same residual as in Res. Res alone can favour
-narrow kernels that satisfy the equations at the candidates but not between them; Res_V detects
-this (the validation of the Forschungsarbeit, PDEGreedyWave._val_score, which used the RMS of the
+grids (grids.random_box, grids.random_space_time_cylinder), and R_A is the same residual as in
+Res. Res alone can favour narrow kernels that satisfy the equations at the candidates but not
+between them; Res_V detects this (the validation of the Forschungsarbeit, PDEGreedyWave._val_score, which used the RMS of the
 residuals instead of the maximum). Combinations for which the Cholesky factorization breaks down
 before a prescribed termination criterion is met are excluded (termination 'cholesky_breakdown'; also
 'recovery_failed', which CyclicGreedy treats like a breakdown, a non-finite Res, and a
@@ -75,7 +75,7 @@ from time import perf_counter
 import numpy as np
 
 import kernels
-from error_measures import box_boundary_points, training_residuals
+from error_measures import training_residuals
 from greedy import CyclicGreedy
 
 FACTORS = ("u", "p", "t")
@@ -305,41 +305,6 @@ def search_settings(spec, dim, nu, pressure, time, M_max, rule, eps_G, greedy_op
     return _json_safe(settings)
 
 
-def validation_points(lows, highs, n_interior, n_boundary, n_initial=0, t_min=0.0, t_max=None, seed=1):
-    """Random validation points Omega_{V,A} on the box Omega = prod_i (lows_i, highs_i).
-
-    Stationary (t_max None): returns (X_L, X_B) with n_interior uniform points of Omega and
-    n_boundary points on its boundary (error_measures.box_boundary_points; for d = 1 each point is
-    x_min or x_max with probability 1/2).
-    Time-dependent: returns (X_Lt, X_B, X_B0) with rows (t, x): n_interior points uniform in
-    (t_min, t_max] x Omega, n_boundary points with t uniform in (t_min, t_max] and x on the boundary
-    of Omega, and n_initial points with t = t_min and x uniform in Omega.
-    The points are drawn independently of the candidate grids and of the test set (seed).
-    """
-    lows, highs = np.atleast_1d(np.asarray(lows, float)), np.atleast_1d(np.asarray(highs, float))
-    d = lows.size
-    rng = np.random.default_rng(seed)
-
-    def boundary(n):
-        if d == 1:
-            return np.where(rng.random(n) < 0.5, lows[0], highs[0]).reshape(n, 1)
-        return box_boundary_points(lows, highs, n, rng)
-
-    def interior(n):
-        return rng.uniform(lows, highs, size=(int(n), d))
-
-    if t_max is None:
-        return interior(n_interior), boundary(int(n_boundary))
-
-    def times(n):                                           # uniform in (t_min, t_max]
-        return (t_max - rng.uniform(0.0, t_max - t_min, size=int(n))).reshape(-1, 1)
-
-    X_Lt = np.hstack([times(n_interior), interior(n_interior)])
-    X_B = np.hstack([times(n_boundary), boundary(int(n_boundary))])
-    X_B0 = np.hstack([np.full((int(n_initial), 1), float(t_min)), interior(n_initial)])
-    return X_Lt, X_B, X_B0
-
-
 def search_shape_parameters(spec, make_problem, dim, nu, pressure=True, time=True, M_max=1000,
                             rule="fgreedy", eps_G=1e-6, greedy_options=None, verbose=True,
                             cache_key=None, build_kernel=None, make_validation=None,
@@ -358,7 +323,8 @@ def search_shape_parameters(spec, make_problem, dim, nu, pressure=True, time=Tru
     build_kernel  : optional eps -> kernel (eps: dict factor -> value), used instead of
                     spec.build(dim, nu, pressure, time, eps=eps).
     make_validation : optional kernel -> greedy problem of the same class as make_problem whose
-                    candidate grids are the validation sets Omega_{V,A} (validation_points). The
+                    candidate grids are the validation sets Omega_{V,A} (grids.random_box,
+                    grids.random_space_time_cylinder). The
                     final s_k of every run is evaluated there (training_residuals), and the
                     combination with the smallest Res_V is chosen (module docstring).
     validation_key: JSON-serializable description of the validation sets (sizes, seed) for the

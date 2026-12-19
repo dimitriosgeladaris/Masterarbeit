@@ -36,7 +36,8 @@ Every example runs both generators (setting `generators`, shape parameters per g
 │   │                         temporal factor psi, dim = 1), DiagonalVelocityKernel, DivergenceFreeVelocityKernel,
 │   │                         RadialScalarKernel, VelocityPressureKernel.block(row_type, X, col_type, Y)
 │   │                         (types L momentum, V value, D divergence, G gradient, P pressure)
-│   ├── grids.py              equidistant box / space–time cylinder grids
+│   ├── grids.py              equidistant box / space–time cylinder grids and their random
+│   │                         counterparts (validation sets, random collocation points)
 │   ├── optimal_recovery.py   functional groups, Gram assembly, SPD (Cholesky) solver,
 │   │                         Gauss–Newton (modes 'full' and 'armijo')
 │   ├── differential_kernel.py  Wendland's differential kernel Phi_diff[phi] (comparison only),

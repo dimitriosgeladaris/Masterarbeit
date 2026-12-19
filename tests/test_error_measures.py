@@ -1,5 +1,5 @@
-"""Tests of the error measures and the kernel choice / shape-parameter search
-(src/error_measures.py, src/shape_parameters.py; thesis Section subsubsec:error_measures)."""
+"""Tests of the error measures, the random point sets and the kernel choice / shape-parameter search
+(src/error_measures.py, src/grids.py, src/shape_parameters.py; thesis Section subsubsec:error_measures)."""
 
 import numpy as np
 import pytest
@@ -240,22 +240,39 @@ def test_search_with_a_kernel_builder():
 
 
 def test_validation_points_lie_off_the_grid_in_their_regions():
-    XL, XB = sp.validation_points([0, 0], [1, 1], 50, 20, seed=3)
+    XL, XB = grids.random_box([0, 0], [1, 1], 50, 20, seed=3)
     assert XL.shape == (50, 2) and XB.shape == (20, 2)
     assert np.all((XL > 0) & (XL < 1))
     assert np.all(np.any((XB == 0) | (XB == 1), axis=1))
-    VL, VB, VB0 = sp.validation_points([-1], [1], 40, 10, 15, t_min=0.0, t_max=2.0, seed=3)
+    VL, VB, VB0 = grids.random_space_time_cylinder([-1], [1], 40, 10, 15, t_max=2.0, t_min=0.0, seed=3)
     assert VL.shape == (40, 2) and VB.shape == (10, 2) and VB0.shape == (15, 2)
     assert np.all((VL[:, 0] > 0) & (VL[:, 0] <= 2) & (np.abs(VL[:, 1]) < 1))
     assert np.all((VB[:, 0] > 0) & (VB[:, 0] <= 2) & (np.abs(VB[:, 1]) == 1))
     assert np.all(VB0[:, 0] == 0) and np.all(np.abs(VB0[:, 1]) <= 1)
-    again = sp.validation_points([-1], [1], 40, 10, 15, t_min=0.0, t_max=2.0, seed=3)
+    again = grids.random_space_time_cylinder([-1], [1], 40, 10, 15, t_max=2.0, t_min=0.0, seed=3)
     assert all(np.array_equal(a, b) for a, b in zip((VL, VB, VB0), again))
+    # d = 2: lateral points on the boundary of the square
+    _, VB2, VB02 = grids.random_space_time_cylinder([0, 0], [1, 1], 5, 30, 7, t_max=1.0, seed=4)
+    assert VB2.shape == (30, 3) and VB02.shape == (7, 3)
+    assert np.all(np.any((VB2[:, 1:] == 0) | (VB2[:, 1:] == 1), axis=1))
+
+
+def test_random_points_by_arc_length():
+    XL, XB, XB0 = grids.random_space_time_by_length([-1], [1], 300, 120, t_max=1.0, seed=2)
+    assert XL.shape == (300, 2) and len(XB) + len(XB0) == 120 and XB.shape[1] == XB0.shape[1] == 2
+    assert np.all((XL[:, 0] > 0) & (XL[:, 0] <= 1) & (np.abs(XL[:, 1]) < 1))
+    assert np.all((XB[:, 0] >= 0) & (XB[:, 0] <= 1) & (np.abs(XB[:, 1]) == 1))
+    assert np.all(XB0[:, 0] == 0) and np.all(np.abs(XB0[:, 1]) <= 1)
+    assert 0 < len(XB0) < 120                      # arc lengths 2 (t = 0) and 2 (x = +-1)
+    again = grids.random_space_time_by_length([-1], [1], 300, 120, t_max=1.0, seed=2)
+    assert all(np.array_equal(a, b) for a, b in zip((XL, XB, XB0), again))
+    with pytest.raises(ValueError):
+        grids.random_space_time_by_length([0, 0], [1, 1], 10, 10, t_max=1.0)
 
 
 def test_search_with_a_validation_set_picks_the_smallest_validation_residual(tmp_path, monkeypatch):
     make = stokes_problem_factory(n=10)
-    VL, VB = sp.validation_points([0, 0], [1, 1], 200, 80, seed=5)
+    VL, VB = grids.random_box([0, 0], [1, 1], 200, 80, seed=5)
     make_val = lambda kernel: StokesGreedyProblem(kernel, zeros(2), stokes_u, VL, VB)
     spec = KernelSpec("diagonal", "Gaussian", search=dict(u=[2.0, 3.0, 5.0], p=[2.0, 4.0]))
     kwargs = dict(make_problem=make, M_max=120, rule="fgreedy", cache_key=dict(n=10), verbose=False,

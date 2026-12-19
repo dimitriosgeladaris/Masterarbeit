@@ -2,8 +2,8 @@
 
 | File | Content |
 |---|---|
-| `taylor_green_greedy.py` | thin experiment script (settings block at the top): one velocity kernel DIAG / DIV, Gaussian or Matern, f-greedy and geometric greedy; shape parameters per kernel chosen by the search of the thesis (smallest final training residual Res of the f-greedy, breakdowns excluded; stored searches in `output/shape_search/`, `optimize_parameters = True` reruns or reloads them) |
-| `compare_kernels.py` | both kernels (DIAG, DIV) x families (Gaussian, Matern) x rules with the shape parameters of `taylor_green_greedy.py`: summary table, convergence per rule, functional selection |
+| `taylor_green_greedy.py` | thin experiment script (settings block at the top): one velocity kernel DIAG / DIV, Gaussian or Matern, f-greedy and geometric greedy; shape parameters `(eps_u, eps_p, eps_t)` per kernel and selection rule chosen by the search of the thesis (smallest final validation residual Res_V of that rule's greedy, breakdowns excluded; stored searches in `output/shape_search/` (suffix `_val`), `optimize_parameters = True` reruns or reloads them; the table in the file also lists the former f-greedy Res choices) |
+| `compare_kernels.py` | both kernels (DIAG, DIV) x families (Gaussian, Matern) x rules with the shape parameters of `taylor_green_greedy.py` (per rule): summary table, convergence per rule, functional selection |
 | `model.py` | shared driver: `build_kernel` (space–time kernel), `TestMonitor` (space–time test mesh), `solve` (cyclic greedy via `NavierStokesGreedyProblem`), `evaluate` (errors, convergence, selection, errors over time, field plots) |
 | `_paths.py` | puts `examples/common` and `src` on `sys.path` |
 

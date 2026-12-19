@@ -157,16 +157,28 @@ def solve(problem, rule, kernel, family, eps_u, eps_p, eps_t, n_space, n_time, M
 
 
 def search_parameters(problem, kernel, family, grid, n_space, n_time, M_max, rule="fgreedy", eps_G=1e-6,
-                      pivot_tol=1e-12, gn_options=None, cache_dir=None):
+                      pivot_tol=1e-12, gn_options=None, validation=None, cache_dir=None):
     """Shape parameters (eps_u, eps_p, eps_t) chosen by the search of the thesis (shape_parameters.py):
     the greedy with ``rule`` is run for every triple of grid["u"] x grid["p"] x grid["t"], and the
     triple with the smallest final training residual Res is returned (Cholesky breakdowns and failed
-    recoveries excluded). With ``cache_dir`` the search is stored as
-    <cache_dir>/<kernel>_<family>_<rule>_n<n_space>x<n_time>_M<M_max>.json and reused for the same settings."""
+    recoveries excluded). With ``validation`` = dict(n_interior, n_boundary, n_initial, seed) the
+    triple with the smallest validation residual Res_V is returned instead: the residuals of the
+    final s_k on random points off the candidate grid (grids.random_space_time_cylinder; for DIAG
+    the divergence residual is validated at the momentum points). With ``cache_dir`` the search is
+    stored as <cache_dir>/<kernel>_<family>_<rule>_n<n_space>x<n_time>_M<M_max>[_val].json and
+    reused for the same settings."""
     XL, XB, XB0 = candidate_grids(problem, n_space, n_time)
+    make_validation = None
+    if validation is not None:
+        d = problem.domain
+        VL, VB, VB0 = grids.random_space_time_cylinder(problem.lows, problem.highs, t_max=d["t_max"],
+                                                       t_min=d["t_min"], **validation)
+        make_validation = lambda k: NavierStokesGreedyProblem(k, problem.f_func, problem.u_exact, problem.u_exact,
+                                                              VL, VB, VB0, column_memory=0)
     cache = None
     if cache_dir is not None:
-        cache = os.path.join(cache_dir, f"{kernel}_{family}_{rule}_n{n_space}x{n_time}_M{M_max}.json")
+        cache = os.path.join(cache_dir, f"{kernel}_{family}_{rule}_n{n_space}x{n_time}_M{M_max}"
+                                        f"{'' if validation is None else '_val'}.json")
     choice = SP.resolve_kernel(
         SP.KernelSpec(kernel, family, search=grid), 2, problem.nu,
         make_problem=lambda k: NavierStokesGreedyProblem(k, problem.f_func, problem.u_exact, problem.u_exact,
@@ -174,7 +186,8 @@ def search_parameters(problem, kernel, family, grid, n_space, n_time, M_max, rul
         M_max=M_max, rule=rule, eps_G=eps_G, greedy_options=dict(pivot_tol=pivot_tol), cache=cache,
         cache_key=dict(problem=type(problem).__name__, n_cells=problem.n_cells, n_space=n_space,
                        n_time=n_time, gn_options=gn_options),
-        build_kernel=lambda eps: build_kernel(kernel, family, eps["u"], eps["p"], eps["t"], problem.nu))
+        build_kernel=lambda eps: build_kernel(kernel, family, eps["u"], eps["p"], eps["t"], problem.nu),
+        make_validation=make_validation, validation_key=validation)
     print(choice.search.table())
     print(choice.describe())
     return choice.eps["u"], choice.eps["p"], choice.eps["t"]
@@ -432,11 +445,12 @@ def plot_selection_comparison(results, families, kernels, rules):
 
 
 def summary_table(results, shape_parameters):
-    """Final values per run as rows of a table (printed and written as CSV by the caller)."""
+    """Final values per run as rows of a table (printed and written as CSV by the caller);
+    shape_parameters[family, kernel][rule] = (eps_u, eps_p, eps_t)."""
     rows = []
     for (family, kernel, rule), res in results.items():
         r = res.records[-1]
-        eps_u, eps_p, eps_t = shape_parameters[family, kernel]
+        eps_u, eps_p, eps_t = shape_parameters[family, kernel][rule]
         rows.append(dict(family=family, kernel=kernel, rule=rule, eps_u=eps_u, eps_p=eps_p, eps_t=eps_t,
                          termination=res.termination, M=res.M, res=r["res_all"], err_u=r["err_u"],
                          err_p=r["err_p"], div_max=r["div_max"], gn_iter=int(np.nansum(gn_iterations(res))),

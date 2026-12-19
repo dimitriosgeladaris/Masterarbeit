@@ -159,15 +159,15 @@ def search_parameters(problem, nu, family, grid, n_space, n_time, M_max, rule="f
     smallest final training residual Res is returned (Cholesky breakdowns and failed recoveries
     excluded). With ``validation`` = dict(n_interior, n_boundary, n_initial, seed) the pair with the
     smallest validation residual Res_V is returned instead: the residuals of the final s_k on random
-    points off the candidate grid (shape_parameters.validation_points). With ``cache_dir`` the search
+    points off the candidate grid (grids.random_space_time_cylinder). With ``cache_dir`` the search
     is stored as <cache_dir>/<family>_nu<nu>_<rule>_n<n_space>x<n_time>_M<M_max>[_val].json and
     reused for the same settings."""
     XL, XB, XB0 = candidate_grids(problem, n_space, n_time)
     make_validation = None
     if validation is not None:
         d = problem.domain
-        VL, VB, VB0 = SP.validation_points([d["x_min"]], [d["x_max"]], t_min=d["t_min"], t_max=d["t_max"],
-                                           **validation)
+        VL, VB, VB0 = grids.random_space_time_cylinder([d["x_min"]], [d["x_max"]], t_max=d["t_max"],
+                                                       t_min=d["t_min"], **validation)
         make_validation = lambda k: NavierStokesGreedyProblem(k, problem.zero, problem.zero, problem.u0_func,
                                                               VL, VB, VB0, column_memory=0)
     cache = None

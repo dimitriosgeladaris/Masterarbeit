@@ -13,7 +13,7 @@ C_u = 1 / max |grad psi| (over the closed square) and C_p = sqrt(2 gamma e), so 
 
 | File | Content |
 |---|---|
-| `stokes_greedy.py` | thin experiment script (settings block at the top): `gamma`, `center`, `C_u`, `C_p`, one kernel DIAG, DIFF or DIV, Gaussian or Matern, f-greedy and geometric greedy; shape parameters `(eps_u, eps_p)` per kernel chosen by the search of the thesis with validation set (smallest final validation residual Res_V of the f-greedy, breakdowns excluded; gamma = 50, (a, b) = (0.5, 0.5), n_grid = 100, M_max = 500; results table in the script; `optimize_parameters = True` reruns or reloads the stored searches in `output/shape_search/`) |
+| `stokes_greedy.py` | thin experiment script (settings block at the top): `gamma`, `center`, `C_u`, `C_p`, one kernel DIAG, DIFF or DIV, Gaussian or Matern, f-greedy and geometric greedy; shape parameters `(eps_u, eps_p)` per kernel and selection rule chosen by the search of the thesis with validation set (smallest final validation residual Res_V of that rule's greedy, breakdowns excluded; gamma = 50, (a, b) = (0.5, 0.5), n_grid = 100, M_max = 500; results table in the script; `optimize_parameters = True` reruns or reloads the stored searches in `output/shape_search/`) |
 | `model.py` | shared driver: `build_kernel`, `TestMonitor`, `solve` (cyclic greedy), `search_parameters` (shape-parameter search, `src/shape_parameters.py`), `evaluate` (errors, convergence and field plots) |
 | `_paths.py` | puts `examples/common` and `src` on `sys.path` (`src` first, so that `src/stokes_greedy.py` is imported and not the experiment script of the same name) |
 

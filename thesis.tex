@@ -123,7 +123,7 @@
 
 \section{Introduction}
 \newpage
-\section{Matrix-Valued Kernel Methods}\label{sec:kernel_intro}
+\section{Matrix-valued kernel methods}\label{sec:kernel_intro}
 In this section, we introduce the concepts of kernels and RKHS to vector-valued functions $f : \Omega \to \R^m$. The presentation of the general RKHS framework mainly follows
 \cite{dissertation, 10.1007/978-3-319-96415-7_8}. For further information, we refer to e.g., \cite{alvarez, micchelli}. Further references for the divergence-free construction are
 given in the corresponding subsection.
@@ -133,7 +133,7 @@ correlations between them, while using identical ansatz spaces
 may be inappropriate if, for example, the components oscillate
 at different frequencies. Matrix-valued kernels can address both issues. They can couple the components and allow structural properties of the target function to be built into the ansatz space. Divergence-free kernels are a prominent example of this.
 
-\subsection{Kernels and Reproducing Kernel Hilbert Spaces}
+\subsection{Kernels and reproducing kernel Hilbert spaces}
 To distinguish the two settings, we denote matrix-valued kernels by $K$ and their Gramian matrices by $\mathbf{K}$.
 \begin{definition}[Matrix-valued kernel, kernel matrix]
 Let $\Omega$ be a nonempty set and $m \in \mathbb{N}$. A matrix-valued kernel on $\Omega$ is a function
@@ -296,7 +296,7 @@ In each case, the norm is the minimal norm of a preimage, as in Theorem~\ref{thm
     See \cite{dissertation}.
 \end{proof}
 
-\subsection{Translation-Invariant Kernels and their Native Spaces}\label{subsec:translation_invariant}
+\subsection{Translation-invariant kernels and their native spaces}\label{subsec:translation_invariant}
 For translation-invariant kernels on $\R^d$, the RKHS can be characterized in the Fourier domain. This leads to a direct comparison with Sobolev spaces. We follow \cite{dissertation}, which extends the scalar-valued theory of \cite{Wendland_2004} to the matrix-valued setting.
 
 \begin{definition}[Translation-invariant and radial kernels]
@@ -407,7 +407,7 @@ See \cite[Corollary 2.3.18]{dissertation}. There it is shown that norm equivalen
 Condition \eqref{eq:fourier_decay} holds in particular for $\Phi = \varphi\,B$ with a scalar positive definite function $\varphi$ satisfying $c(1+\|\omega\|^2)^{-s} \le \hat\varphi(\omega) \le C(1+\|\omega\|^2)^{-s}$. Examples are the Mat\'ern kernels and the compactly supported Wendland functions $\varphi_{d,k}$. For the latter, $s = \tfrac{d+1}{2} + k$ holds if $d \ge 3$ or $k \ge 1$, see \cite[Theorem 10.35]{Wendland_2004}. Kernels of this product form are called separable and are the subject of the next section.
 \end{remark}
 
-\subsection{Separable Kernels}\label{sec:separable}
+\subsection{Separable kernels}\label{sec:separable}
 A simple way to construct matrix-valued kernels is to combine scalar-valued kernels with constant matrices. We summarize the parts of \cite[Section 2.4]{dissertation} needed later and then specialize to kernels of the form $k\,I_m$.
 
 \begin{definition}[Separable kernels]
@@ -505,7 +505,7 @@ By \cite[Corollary 10.48]{Wendland_2004}, $\mathcal{H}_\varphi(\Omega) = H^s(\Om
 \end{proof}
 The same extension argument also removes the restriction $s \in \mathbb{N}$ of Corollary~\ref{cor:sobolev_domain} for general $B$, by applying a scalar extension operator to the coefficients in a basis of $\operatorname{range}(B)$. This matters since the Sobolev orders below are generally not integers.
 
-\subsection{Divergence-Free Kernels}
+\subsection{Divergence-free kernels}
 \label{subsec:div_free_kernels}
 
 For incompressible flow problems, the velocity approximation should
@@ -554,7 +554,7 @@ and interpolation estimates are studied in
 \cite{SunDongLing2026}. The construction below requires translation
 invariance and the scalar form $K=k_\varphi I_d$, but not radial symmetry. Finally, radial symmetry is used to find closed formulas for the representing kernels.
 
-\subsubsection{Divergence-Free Subspaces and the Projected Reproducing Kernel}
+\subsubsection{Divergence-free subspaces and the projected reproducing kernel}
 
 Let $\Omega\subseteq\R^d$ be open, with $d\ge2$. For
 $u\in C^1(\Omega;\R^d)$, define
@@ -1183,7 +1183,7 @@ Indeed, differentiating \eqref{eq:Phi_div} multiplies its integrand
 by $\|\omega\|_2^2$.
 \end{remark}
 
-\subsubsection{Sobolev Native Spaces and Restriction to Domains}
+\subsubsection{Sobolev native spaces and restriction to domains}
 
 For an open set $\Omega\subseteq\R^d$ and $\tau\ge0$, write
 \[
@@ -1320,7 +1320,7 @@ Lemma~\ref{lem:div_free_extension} is an admissible extension in
 \]
 \end{proof}
 
-\subsubsection{Closed Forms for Radial Basis Functions}
+\subsubsection{Closed forms for radial basis functions}
 \label{subsubsec:div_free_radial}
 
 For radial $\varphi$, the projected kernel can be written in closed
@@ -2197,7 +2197,7 @@ $h(0)=\phi(0)/d$.}
 \end{table}
 
 
-\subsection{Space--Time Product Kernels}
+\subsection{Space--time product kernels}
 \label{subsec:separable_space_time_kernels}
 
 The collocation methods considered later require point evaluations of
@@ -2627,7 +2627,7 @@ C^1([0,T];C^2(\overline\Omega)^d)$.
 \end{remark}
 
 \newpage
-\section{Generalized Interpolation and Nonlinear Optimal Recovery}
+\section{Generalized interpolation and nonlinear optimal recovery}
 \label{sec:generalized_recovery}
 
 We now introduce an abstract recovery framework for vector-valued
@@ -2649,7 +2649,7 @@ of constraints and $p:\mathbb R^M\to\mathbb R^n$ the constraint map.
 No translation invariance or particular kernel construction
 is required.
 
-\subsection{Generalized Interpolation}
+\subsection{Generalized interpolation}
 \label{subsec:generalized_interpolant_intro}
 
 We follow \cite[Section~2.2]{dissertation}, adapting the notation
@@ -2814,7 +2814,7 @@ and applying the functionals gives
 Thus, interpolation in $\mathcal N(\Lambda)$ reduces to a
 linear system involving the generalized Gram matrix.
 
-\subsubsection{Minimum-Norm Interpolation}
+\subsubsection{Minimum-norm interpolation}
 
 Given data $b=(b_1,\dots,b_M)^\top\in\mathbb R^M$, we seek
 a function satisfying
@@ -2984,7 +2984,7 @@ For $m=1$, these expressions reduce to ordinary scalar
 kernel interpolation.
 \end{example}
 
-\subsection{The Abstract Nonlinear Recovery Problem}
+\subsection{The abstract nonlinear recovery problem}
 \label{sec:abstract_non_linear_recovery}
 
 We now allow nonlinear constraints on the values of continuous
@@ -3415,7 +3415,7 @@ The right-hand side contains the directional derivative of
 $\Phi$ along $\Delta\tilde z$. For the backtracking to be well
 defined, this quantity must be negative. The following lemma
 shows that this holds for the Gauss--Newton direction and
-expresses the directional derivative through quantities that
+additionally expresses the directional derivative through quantities that
 are already available from the linear recovery step.
 
 \begin{lemma}[Descent property of the Gauss--Newton direction]
@@ -3494,8 +3494,9 @@ and the claim follows by substitution into the first identity.
   \If{$\|\Delta_k\|\le\varepsilon\,(1+\|\tilde z^{(k)}\|)$}
     \State \textbf{break}
   \EndIf
-  \State $d_k \gets -2\bigl(\Phi_k-b_k^\top c^{(k)}\bigr)$
-    \Comment{directional derivative \eqref{eq:descent}}
+    \State $d_k \gets 2\,\bigl(L^{-1}\varrho(\tilde z^{(k)})\bigr)^\top
+          \bigl(L^{-1}J_\varrho(\tilde z^{(k)})\Delta_k\bigr)$
+    \Comment{$\nabla\Phi(\tilde z^{(k)})^\top\Delta_k$, \eqref{eq:descent}}
   \State $\alpha \gets 1$, \quad
     $\Phi_{\mathrm{trial}} \gets \|L^{-1}\varrho(\tilde z^{(k)}+\Delta_k)\|_2^2$
   \While{$\Phi_{\mathrm{trial}}>\Phi_k+\sigma\alpha\,d_k$}
@@ -3520,9 +3521,25 @@ Since $\Phi\in C^1$, \eqref{eq:armijo} therefore holds for all
 sufficiently small $\alpha>0$, and the backtracking terminates
 after finitely many reductions (see \cite{nocedal2006numerical}).
 Each accepted nonzero step strictly decreases $\Phi$.
-By the second identity in \eqref{eq:descent}, the directional
-derivative is obtained from $c$ and $b^{\mathrm{old}}$ at no
-extra cost. With the Cholesky factorization
+We evaluate the directional derivative by the left-hand side of
+\eqref{eq:descent},
+\[
+\nabla\Phi(\tilde z^{\mathrm{old}})^\top\Delta\tilde z
+=2\,\varrho^\top\mathbf K_\lambda^{-1}J_\varrho\Delta\tilde z
+=2\,\bigl(L^{-1}\varrho\bigr)^\top\bigl(L^{-1}J_\varrho\Delta\tilde z\bigr),
+\]
+where $L^{-1}\varrho$ is already available from $\Phi(\tilde z^{\mathrm{old}})$,
+so this costs one additional forward substitution of size $M$.
+The second identity in \eqref{eq:descent} would avoid this
+additional forward substitution. However, close to a stationary
+point with nonzero residual, the quantities
+$\Phi(\tilde z^{\mathrm{old}})$ and $(b^{\mathrm{old}})^\top c$
+are nearly equal. Their subtraction may therefore suffer from
+severe cancellation, particularly if
+$\mathbf K^{\mathrm{lin}}$ is ill-conditioned.
+We thus evaluate the directional derivative directly along
+the computed Gauss--Newton direction, avoiding the subtraction
+of these two quantities. With the Cholesky factorization
 $\mathbf K_\lambda=LL^\top$, computed once, we have
 \[
 \Phi(\tilde z)
@@ -3546,7 +3563,7 @@ Since $\lambda(s_{z^{\mathrm{out}}})=z^{\mathrm{out}}$, the recovered
 function satisfies the nonlinear equality constraints
 $p(\lambda(s_{z^{\mathrm{out}}}))=r$ by construction.
 \end{remark}
-\subsection{The $f$-greedy Algorithm}
+\subsection{The $f$-greedy algorithm}
 \label{subsec:f_greedy}
 
 When all candidate functionals are used for collocation, solving
@@ -3634,7 +3651,7 @@ motivate the use of the $f$-greedy algorithm in this work.
 
 
 \newpage
-\section{Optimal Recovery for the Stokes Equations}
+\section{Optimal recovery for the Stokes equations}
 \label{sec:stokes}
 
 We apply the generalized interpolation framework of
@@ -3651,7 +3668,7 @@ holds throughout the velocity native space.
 We first establish discrete well-posedness for both constructions
 and then derive their explicit formulas for radial scalar kernels. This section prepares the approximation of the Navier--Stokes equations.
 
-\subsection{The Stokes Problem}
+\subsection{The Stokes problem}
 \label{subsec:stokes_problem}
 
 Let $\Omega$ be the spatial domain of Assumption~\ref{ass:spatial_domain} and let $\nu>0$ denote the viscosity.
@@ -3709,7 +3726,7 @@ so that \eqref{eq:stokes_momentum}--\eqref{eq:stokes_boundary} read
 \]
 The joint unknown has output dimension $m=d+1$.
 
-\subsection{General Velocity--Pressure Kernels and Collocation}
+\subsection{General velocity--pressure kernels and collocation}
 \label{sec:stokes_collocation}
 
 To approximate the joint unknown, we use the combined-kernel
@@ -3811,7 +3828,7 @@ property. No Sobolev identification is needed for this construction;
 such identifications will provide sufficient assumptions for the
 analysis of the two concrete velocity kernels below.
 
-\subsubsection{Collocation Functionals and Minimum-Norm Recovery}
+\subsubsection{Collocation functionals and minimum-norm recovery}
 \label{subsec:stokes_interpolation}
 
 Let $e_1,\dots,e_{d+1}$ denote the standard basis of $\R^{d+1}$,
@@ -3907,7 +3924,7 @@ independence of these differential functionals.
 We prove this independence for both velocity kernels in
 Section~\ref{subsec:stokes_analysis}.
 
-\subsubsection{The Generalized Interpolation System}
+\subsubsection{The generalized interpolation system}
 
 The following identities convert the abstract representers from
 \eqref{eq:gi_representer} into derivatives of the kernel.
@@ -4291,7 +4308,7 @@ preserve the native-space norm or, for an arbitrary pressure
 kernel, membership in the native space.
 \end{remark}
 
-\subsection{Velocity Kernel Choices and Well-Posedness}
+\subsection{Velocity kernel choices and well-posedness}
 \label{subsec:stokes_analysis}
 
 The collocation system \eqref{eq:stokes_block_system} has a unique
@@ -4568,7 +4585,7 @@ of $\mathbf K_\Lambda$ and uniqueness of the minimum-norm
 interpolant for arbitrary data.
 \end{proof}
 
-\subsection{Componentwise Velocity Kernels}
+\subsection{Componentwise velocity kernels}
 \label{subsec:stokes_diagonal}
 
 For the componentwise kernel \eqref{eq:stokes_diagonal_kernel},
@@ -4812,7 +4829,7 @@ These formulas evaluate the interpolant determined by
 Incompressibility is enforced only at the points in
 $X_{\mathcal D}$.
 
-\subsection{Divergence-Free Velocity Kernels}
+\subsection{Divergence-free velocity kernels}
 \label{subsec:stokes_divfree}
 
 
@@ -5085,7 +5102,7 @@ Remark~\ref{rem:div_free_compact_support}.
 \end{remark}
 
 \newpage
-\section{Nonlinear Optimal Recovery for the Navier--Stokes Equations}
+\section{Nonlinear optimal recovery for the Navier--Stokes equations}
 \label{sec:navier_stokes}
 
 We extend the Stokes collocation scheme of Section~\ref{sec:stokes}
@@ -5096,7 +5113,7 @@ recovery framework of Section~\ref{sec:abstract_non_linear_recovery},
 we evaluate the velocity and its spatial derivatives at each momentum
 point.
 
-\subsection{The Navier--Stokes Problem}
+\subsection{The Navier--Stokes problem}
 \label{subsec:ns_problem}
 
 Let $\Omega$ be the spatial domain of Assumption~\ref{ass:spatial_domain}
@@ -5211,7 +5228,7 @@ To evaluate the nonlinear convection part, we thus need the additional scalars
 $v_k(t,x)$ and $\partial_k v_i(t,x)$ for $k=1,\dots,d$.
 Each is linear in $v$ and the nonlinearity enters through their products.
 
-\subsection{Assembling the Generalized Gram Matrix}
+\subsection{Assembling the generalized Gram matrix}
 \label{subsec:ns_collocation}
 
 By Theorem~\ref{thm:reduction}, the finite-dimensional formulation
@@ -5582,7 +5599,7 @@ Consequently,
 $\mathbf K_{\mathcal C\mathcal A}=\mathbf K_{\mathcal A\mathcal C}^{\top}$,
 as used in \eqref{eq:ns_gram_blocks}.
 
-\subsubsection{Space--Time Product Kernels}
+\subsubsection{Space--time product kernels}
 \label{subsubsec:ns_product}
 
 We use the product kernels of
@@ -5722,7 +5739,7 @@ gradient rows $(k,k)$ over $k=1,\dots,d$. These sums use the full
 gradient before the indices are restricted to $\mathcal J_j$ in
 \eqref{eq:ns_block_assembly}.
 
-\subsubsection{Radial Space--Time Product Kernels}
+\subsubsection{Radial space--time product kernels}
 \label{subsubsec:ns_radial_product}
 
 Let $r=\|z\|_2$ and assume the scalar spatial generators \(\varphi_u\) and \(\varphi_p\) to be RBFs,
@@ -5975,7 +5992,7 @@ and columns $(l,m)\in\mathcal J_q$ as in
 \eqref{eq:ns_block_assembly}.
 
 
-\subsection{Nonlinear Recovery Formulation}
+\subsection{Nonlinear optimal recovery formulation}
 \label{subsec:ns_nonlinear_recovery}
 
 We apply the nonlinear recovery problem of
@@ -5999,7 +6016,7 @@ not a spatial difference. Throughout, we assume that the hypotheses of
 Proposition~\ref{prop:ns_independence} hold, so that $\Lambda$ is
 linearly independent.
 
-\subsubsection{The Constraint Map and the Reduced Problem}
+\subsubsection{The constraint map and the reduced problem}
 \label{subsubsec:ns_constraint_map}
 
 For a collocation point $(t_j,x_j)$, we abbreviate
@@ -6187,7 +6204,7 @@ unique.
 
 
 
-\subsubsection{The Gauss--Newton Step as Linearized Navier--Stokes Collocation}
+\subsubsection{The Gauss--Newton step as linearized Navier--Stokes collocation}
 \label{subsubsec:ns_gauss_newton}
 
 We specialize the linearized functionals and right-hand side in
@@ -6430,7 +6447,7 @@ The next iterate $\tilde z^{\mathrm{new}}=\tilde z^{\mathrm{old}}+\alpha\,\Delta
 
 
 \newpage
-\section{Numerical Experiments}
+\section{Numerical experiments}
 \subsection{Details on the implementation}
 \subsubsection{A cyclic $f$-greedy algorithm}
 \label{subsec:ns_cyclic_greedy}
@@ -6682,7 +6699,6 @@ selection depends on the condition under consideration.
 \subsubsection{Error measures and kernel shape parameters}
 \label{subsubsec:error_measures}
 
-\textcolor{red}{Add to software!}
 We monitor the residual on the candidate grids during point selection
 and evaluate the approximation on a separate test set.
 
@@ -6702,36 +6718,66 @@ where the Navier--Stokes residuals are given in
 \eqref{eq:ns_greedy_residuals}. These maxima include the selected
 points. Algorithm~\ref{alg:ns_cyclic_greedy} checks the tolerance
 $\epsilon_{\mathrm G}$ only on the remaining candidates of each
-condition. For a prescribed expansion cap $M_{\max}$, we choose the
-kernel shape parameters that yield the smallest final value of
-$\mathrm{Res}$. Parameter combinations for which the Cholesky factorization
-breaks down before a prescribed termination criterion is met
-are excluded from the parameter search.
+condition.
 
-\begin{remark}[Choice of kernels and shape parameters]
+\begin{remark}[Choice of kernels]
 Throughout the numerical experiments, we consider Gaussian and
-Mat\'ern kernels separately. In particular, we use the same
-kernel family for all spatial and temporal factors and exclude
-combinations of different kernel families to limit the
-computational effort of the parameter search. For the Mat\'ern
-kernels, the smoothness parameters are fixed in accordance
-with the regularity requirements of the respective collocation
-functionals.
-
+Mat\'ern kernels. We restrict ourselves to the same kernel family
+for all spatial and temporal factors. In the Mat\'ern case, we
+further use the same smoothness parameter for the scalar spatial
+generators of the velocity and pressure kernels, as in
+\cite[Section~5]{Wendland_2009}.
 For the Navier--Stokes kernel \eqref{eq:ns_product_kernel},
 $\varepsilon_u$ and $\varepsilon_p$ denote the spatial shape
 parameters of the velocity and pressure kernels, respectively,
 and $\varepsilon_t$ denotes the shape parameter of the shared
-temporal factor $\psi$. For each kernel family, we therefore
-search a three-dimensional grid of parameter triples
-$(\varepsilon_u,\varepsilon_p,\varepsilon_t)$.
+temporal factor $\psi$. The kernel of the stationary Stokes problem
+has no temporal factor, and the kernel of the Burgers equation has
+no pressure kernel.
+\end{remark}
 
-For the stationary Stokes problem and the Burgers equation,
-the search grids are two-dimensional, with parameter pairs
-$(\varepsilon_u,\varepsilon_p)$ and
-$(\varepsilon_u,\varepsilon_t)$, respectively.
-The selected shape parameters are kept fixed throughout
-the corresponding convergence experiments.
+\begin{remark}[Choice of shape parameters]
+For each kernel family, we choose the shape parameters by a grid
+search over parameter triples
+$(\varepsilon_u,\varepsilon_p,\varepsilon_t)$ for the
+Navier--Stokes equations and over parameter pairs
+$(\varepsilon_u,\varepsilon_p)$ and $(\varepsilon_u,\varepsilon_t)$
+for the stationary Stokes problem and the Burgers equation,
+respectively. For every combination, we run
+Algorithm~\ref{alg:ns_cyclic_greedy} with the prescribed expansion
+budget $M_{\max}$. Both greedy methods are optimized separately. Combinations for which the Cholesky
+factorization breaks down before a termination criterion is met
+are excluded.
+
+Selecting the shape parameters solely on the basis of
+$\mathrm{Res}$ may lead to overfitting on the candidate grids.
+In particular, for large shape parameters, the kernel
+representers may be strongly localized around the selected
+points, resulting in a small residual on the candidate grids
+but a large residual between the candidate points.
+To account for this, we evaluate the final approximation $s_k$
+on independent validation sets and define the validation residual
+\[
+  \mathrm{Res}_V(s_k)
+  :=\max_{1\leq i\leq m}\,\max_{(t,x)\in\Omega_{V,\pi_i}}
+       \mathcal R_{\pi_i}[s_k](t,x).
+\]
+The validation set $\Omega_{V,\mathcal A}$ consists of points drawn
+uniformly from the region of condition $\mathcal A$, that is, from
+$\Omega_T$ for the momentum and divergence conditions, from
+$\Sigma_T$ for the boundary condition and from $\{0\}\times\Omega$
+for the initial condition ($\Omega$ and $\partial\Omega$ in the
+stationary case). The validation points are drawn once,
+independently of the candidate grids and of the test set, and are
+the same for all parameter combinations. Since $\mathrm{Res}_V$
+uses the same residuals as $\mathrm{Res}$, it does not require the
+exact solution.
+
+Unless stated otherwise, we report for each method only the
+results obtained with the kernel family and shape parameters
+yielding the smallest validation residual $\mathrm{Res}_V$. The
+selected parameters are kept fixed throughout the corresponding
+greedy construction.
 \end{remark}
 
 \emph{Error on the test set.}
@@ -6786,6 +6832,27 @@ variable and subtract the discrete spatial mean of each pressure over $X_{\mathr
 For the Burgers equation, $\mathrm{Err}_u$ is the relative error
 of the scalar solution.
 
+\subsection{Stokes}
+\subsection{Burgers}
+
+\subsection{Navier-Stokes}
+\subsubsection{Taylor--Green vortex}
+\subsubsection{Regularized lid-driven cavity}
+\textcolor{red}{Hier zertifizieren was die state of the art method ist}
+
 \newpage
 \printbibliography
+
+\newpage
+\subsection*{Declaration}
+\thispagestyle{empty}
+I hereby declare that I have prepared this thesis independently and without the use of any sources or aids other than those expressly acknowledged in the text. All material taken directly or indirectly from other works has been clearly marked, and all sources consulted have been listed in full.
+
+Generative AI tools, in particular ChatGPT by OpenAI, were used during the preparation of this thesis for brainstorming, language revision, improving exposition, and support in the numerical implementation. No AI-generated output was adopted without critical review and revision by the author. In particular, the final formulation of the text, all mathematical arguments, proofs, and scientific conclusions are the sole responsibility of the author.
+
+This thesis has not been submitted, either in whole or in part, in the same or a similar form to any examination body, and it has not been published as a whole. The electronic version submitted for examination is identical in content and format to the printed copies submitted.
+
+  \vspace{3\baselineskip}
+  
+  Stuttgart, July 30, 2024 \hspace{0.25\linewidth}\parbox{0.3\linewidth}{\dotfill}
 \end{document}

@@ -162,8 +162,8 @@ def search_parameters(problem, kernel, family, grid, n_grid, M_max, rule="fgreed
     smallest final training residual Res is returned (Cholesky breakdowns excluded). With
     ``validation`` = dict(n_interior, n_boundary, seed) the pair with the smallest validation
     residual Res_V is returned instead: the residuals of the final s_k on random points off the
-    candidate grid (shape_parameters.validation_points; for DIAG the divergence residual is
-    validated at the interior points). With ``cache_dir`` the search is stored as
+    candidate grid (grids.random_box; for DIAG the divergence residual is validated at the
+    interior points). With ``cache_dir`` the search is stored as
     <cache_dir>/<kernel>_<family>_<rule>_n<n_grid>_M<M_max>[_val].json and reused for the same
     settings; the problem's ``parameters`` (if it has any, e.g. gamma of StokesVortex) are part of
     the cache settings."""
@@ -171,7 +171,7 @@ def search_parameters(problem, kernel, family, grid, n_grid, M_max, rule="fgreed
     XL, XB = problem.collocation_points(n_grid)
     make_validation = None
     if validation is not None:
-        VL, VB = SP.validation_points(problem.lows, problem.highs, **validation)
+        VL, VB = grids.random_box(problem.lows, problem.highs, **validation)
         make_validation = lambda k: StokesGreedyProblem(k, problem.f_func, problem.u_exact, VL, VB)
     cache = None
     if cache_dir is not None:

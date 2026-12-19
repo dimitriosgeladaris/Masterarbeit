@@ -1,7 +1,7 @@
 """
 Experiment: comparison of the velocity kernels DIAG and DIV with Gaussian and Matern generators
 for the greedy Taylor--Green problem of taylor_green_greedy.py (same problem, same discretization,
-the shape parameters of its table ``shape_parameters``).
+the shape parameters of its table ``shape_parameters``, per selection rule).
 
 For every (family, kernel, rule) one cyclic greedy run; then
     - a table of the final values (termination, M, Res, Err_u, Err_p, max |div s_u|,
@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import model
 import plot_style as ps
 
-# Problem and (eps_u, eps_p, eps_t) per (family, kernel) from taylor_green_greedy.py (loaded by path,
+# Problem and (eps_u, eps_p, eps_t) per (family, kernel) and rule from taylor_green_greedy.py (loaded by path,
 # so that both scripts use the same values).
 _settings = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "taylor_green_greedy.py"))
 shape_parameters, problem = _settings["shape_parameters"], _settings["problem"]
@@ -54,10 +54,10 @@ if __name__ == "__main__":
     results, labels = {}, {}
     for family in families:
         for kernel in kernels:
-            eps_u, eps_p, eps_t = shape_parameters[family, kernel]
-            labels[family, kernel] = model.run_label(family, kernel, eps_u, eps_p, eps_t)
             for rule in rules:
-                print(f"\n=== {family}, eps_u = {eps_u:g}, eps_p = {eps_p:g}, eps_t = {eps_t:g}", end="")
+                eps_u, eps_p, eps_t = shape_parameters[family, kernel][rule]
+                labels.setdefault(rule, {})[family, kernel] = model.run_label(family, kernel, eps_u, eps_p, eps_t)
+                print(f"\n=== {family}, {rule}, eps_u = {eps_u:g}, eps_p = {eps_p:g}, eps_t = {eps_t:g}", end="")
                 results[family, kernel, rule] = model.solve(
                     problem, rule, kernel, family, eps_u, eps_p, eps_t, n_space, n_time,
                     M_max, eps_G=eps_G, pivot_tol=pivot_tol, gn_options=gn_options, n_test=n_test,
@@ -73,7 +73,7 @@ if __name__ == "__main__":
               f"{r['err_p']:9.2e} {r['div_max']:9.2e} {r['gn_iter']:5d} {r['time']:6.1f}s")
 
     ps.apply()
-    figs = {f"convergence_{rule}": model.plot_kernel_comparison(results, rule, labels) for rule in rules}
+    figs = {f"convergence_{rule}": model.plot_kernel_comparison(results, rule, labels[rule]) for rule in rules}
     figs["selection"] = model.plot_selection_comparison(results, families, kernels, rules)
 
     if save_figures:
