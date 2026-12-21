@@ -428,7 +428,7 @@ def test_replacement_run_keeps_stored_residuals_exact():
 
 
 def test_column_memory_limit_falls_back_to_direct_evaluation():
-    """Beyond column_memory the stores are freed and the residuals are evaluated directly."""
+    """Columns beyond column_memory are evaluated directly, the stored ones are kept."""
     XL, XB, X0 = grids.space_time_cylinder([0, 0], [1, 1], 6, 3, 1.0)
     problem = NavierStokesGreedyProblem(make_kernel("divfree"), zeros(2), tg_u, tg_u, XL, XB, X0,
                                         column_memory=200_000)
@@ -443,6 +443,57 @@ def test_column_memory_limit_falls_back_to_direct_evaluation():
 
     run_and_compare(problem, "fgreedy", 30, check)
     assert all(store.direct for store in problem.columns.values())
+    assert any(store.nbytes > 0 for store in problem.columns.values())
+
+
+@pytest.mark.parametrize("max_bytes", [None, 20_000, 0])
+@pytest.mark.parametrize("kind", ["diagonal", "divfree"])
+def test_space_time_columns_match_direct_evaluation(kind, max_bytes):
+    """Product grids store the spatial columns only; all functional types, masks and idx agree with
+    the kernel blocks. The order of the points in X is arbitrary."""
+    ker = make_kernel(kind)
+    rng = np.random.default_rng(2)
+    X = grids.space_time_cylinder([0, 0], [1, 1], 5, 4, 1.0)[0]
+    X = X[rng.permutation(len(X))]
+    P = np.column_stack([rng.random((7, 1)), rng.random((7, 2))])
+    mask = np.ones((7, 4), dtype=bool)
+    mask[::2, 3] = False
+    groups = [FunctionalGroup("L", P, "Lt"), FunctionalGroup("V", P[:4], "B"), FunctionalGroup("G", P, "G", mask=mask)]
+    if kind == "diagonal":
+        groups.append(FunctionalGroup("D", P[:3], "D"))
+    setup_groups(ker, groups)
+    m = type("M", (), {})()
+    m.groups, m.coeffs = groups, rng.standard_normal(sum(g.size for g in groups))
+    idx = np.array([5, 0, 17])
+    for ftype in ("L", "V", "G", "D", "P"):
+        store = ExpansionColumns(ker, ftype, X, max_bytes)
+        assert len(store.times) == 4 and store.n_rows == 9 * store.q
+        direct = sum(ker.block(ftype, X, g.ftype, g.points, col_mask=g.mask) @ m.coeffs[g.slice] for g in groups)
+        tol = 1e-12 * max(1.0, np.abs(direct).max())
+        assert np.allclose(store.apply(m), direct, rtol=0, atol=tol)
+        assert np.allclose(store.apply(m, idx), direct.reshape(len(X), -1)[idx].ravel(), rtol=0, atol=tol)
+        assert store.direct == (max_bytes is not None) or max_bytes == 20_000
+        assert max_bytes is None or store.nbytes <= max_bytes
+    # Random points and a single time level are no product grids.
+    assert ExpansionColumns(ker, "V", P).times is None
+    assert ExpansionColumns(ker, "V", X[X[:, 0] == X[0, 0]]).times is None
+
+
+def test_recovery_uses_the_storage_of_the_factor():
+    """K_Lambda of s_k is read from the factor without a copy and released by the next selection;
+    the released approximation can still be evaluated."""
+    problem = ns_problem("diagonal")
+    g = _start(problem)
+    X = problem.candidates["Lt"][:5]
+    for c, i in [("D", g.selected["Lt"][0]), ("Lt", 11), ("D", 11), ("B", 1)]:      # with replacements
+        previous = g.approx
+        U = previous.velocity(X)
+        assert g.select(c, i)[0] == "ok"
+        assert np.shares_memory(g.approx.K_solver.C, g.factor.C)
+        ref = assemble_gram(problem.kernel, g.approx.groups)
+        assert np.allclose(g.approx.K, ref, rtol=0, atol=1e-11 * np.abs(ref).max())
+        assert previous.K is None and previous.K_solver is None
+        assert np.array_equal(previous.velocity(X), U)
 
 
 def test_expansion_columns_drop_stale_columns():

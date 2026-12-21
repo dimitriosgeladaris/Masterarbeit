@@ -7,7 +7,8 @@ Driver for the greedy experiment on the regularized lid-driven cavity (2D Navier
     r(t) = 1 - exp(-(t / ramp_time)^2)   (smooth start of the lid; ramp_time = 0: r = 1, impulsive start).
 
 There is no exact solution. The errors are measured against the finite element solution exported by
-fem/cavity.py (one .npz file); the greedy method itself uses only f = 0, r g and u0 = 0.
+fem/cavity.py (one .npz file); the greedy method itself uses only nu, f = 0, r g and u0 = 0. If there is
+no reference for the chosen nu, ramp_time and T, everything runs without it and the errors are NaN.
 
 Kernels, cycles, recovery and figures are those of the Taylor--Green experiment
 (../taylor_green/model.py, imported as ``driver``). Different here:
@@ -38,31 +39,43 @@ from navier_stokes_greedy import NavierStokesGreedyProblem
 class RegularizedCavity:
     """Data and finite element reference of the regularized cavity on [0, 1]^2 x [0, T].
 
-    reference : path of the file written by fem/cavity.py; it fixes nu, T and ramp_time.
+    nu            : viscosity (Re = 1 / nu).
+    ramp_time     : smooth start of the lid; 0: impulsive start.
+    T             : final time.
+    reference_dir : folder with the files of fem/cavity.py. The file is found by its name
+                    cavity[_ramp<ramp_time>]_Re<Re>_T<T>.npz; without it has_reference is False.
 
     u_exact, p_exact evaluate the reference: cubic spline interpolation in space, no interpolation in
     time, so only the exported times are allowed (test and plot times must be among them). u_exact
-    at t = 0 is the initial value 0 (also on the lid); p_exact at t = 0 is NaN.
+    at t = 0 is the initial value 0 (also on the lid); p_exact at t = 0 is NaN. Without a reference
+    both are NaN everywhere.
     """
 
     name = "regularized_cavity"
     dim = 2
     lows, highs = [0.0, 0.0], [1.0, 1.0]
 
-    def __init__(self, reference):
-        if not os.path.exists(reference):
-            raise FileNotFoundError(f"{reference} is missing; write it with fem/cavity.py.")
-        with np.load(reference) as data:
-            self.nu, self.times = float(data["nu"]), data["t"]
-            self.ramp_time = float(data["ramp_time"]) if "ramp_time" in data else 0.0
+    def __init__(self, nu, ramp_time, T, reference_dir):
+        self.nu, self.ramp_time = float(nu), float(ramp_time)
+        self.domain = dict(t_min=0.0, t_max=float(T), x_min=0.0, x_max=1.0, y_min=0.0, y_max=1.0)
+        self.times = np.linspace(0.0, T, 41)                                # video times without a reference
+        self.reference = os.path.join(reference_dir, f"cavity_{self.prefix}Re{1 / self.nu:g}_T{T:g}.npz")
+        self.has_reference = os.path.exists(self.reference)
+        if self.has_reference:
+            self._load_reference()
+
+    def _load_reference(self):
+        with np.load(self.reference) as data:
+            self.times = data["t"]
+            stored = [float(data["nu"]), float(data["ramp_time"]) if "ramp_time" in data else 0.0, self.times[-1]]
+            if not np.allclose(stored, [self.nu, self.ramp_time, self.domain["t_max"]], rtol=1e-9, atol=0.0):
+                raise ValueError(f"{self.reference} has nu, ramp_time, T = {stored}, not those of the experiment.")
             m = round(np.sqrt(len(data["X"])))
             self._axis = np.linspace(0.0, 1.0, m)
             if not np.allclose(data["X"], grids.box_closure_grid(self.lows, self.highs, m)):
                 raise ValueError("The reference must be given on an equidistant grid of [0, 1]^2.")
             self._u = data["u"].reshape(len(self.times), m, m, 2)           # [it, ix, iy, component]
             self._p = data["p"].reshape(len(self.times), m, m)
-        self.domain = dict(t_min=0.0, t_max=float(self.times[-1]), x_min=0.0, x_max=1.0,
-                           y_min=0.0, y_max=1.0)
         self._splines = {}
 
     @property
@@ -107,10 +120,14 @@ class RegularizedCavity:
         return out
 
     def u_exact(self, X):
+        if not self.has_reference:
+            return np.full((len(X), 2), np.nan)
         return np.column_stack([self._interpolate(X, f"u{c}", self._u[..., c]) for c in range(2)])
 
     def p_exact(self, X):
         p = np.full(len(X), np.nan)
+        if not self.has_reference:
+            return p
         later = X[:, 0] > 0
         p[later] = self._interpolate(X[later], "p", self._p)
         return p
@@ -169,7 +186,8 @@ def search_parameters(problem, kernel, family, grid, n_space, n_time, M_max, rul
         random_points = grids.random_space_time_cylinder(problem.lows, problem.highs,
                                                          t_max=problem.domain["t_max"], **validation)
         make_validation = lambda k: greedy_problem(problem, k, random_points, column_memory=0)
-    name = (f"{problem.prefix}{kernel}_{family}_{rule}_Re{1 / problem.nu:g}_n{n_space}x{n_time}_M{M_max}"
+    name = (f"{problem.prefix}{kernel}_{family}_{rule}_Re{1 / problem.nu:g}_T{problem.domain['t_max']:g}"
+            f"_n{n_space}x{n_time}_M{M_max}"
             f"{'' if validation is None else '_val'}.json")
     choice = SP.resolve_kernel(
         SP.KernelSpec(kernel, family, search=grid), 2, problem.nu,
@@ -190,8 +208,9 @@ def search_parameters(problem, kernel, family, grid, n_space, n_time, M_max, rul
 # ---------------------------------------------------------------------------
 def write_video(path, result, problem, title, n_plot=61, fps=8):
     """Speed with streamlines and pressure over the exported times t > 0: reference (top), greedy
-    (bottom). Both rows share one fixed color scale per column, taken from the reference; the pressure
-    scale from the second half of the times, since p is unbounded as t -> 0 (larger values are cut off)."""
+    (bottom); only the greedy row without a reference. One fixed color scale per column, taken from the
+    first row; the pressure scale from the second half of the times, since p is unbounded as t -> 0
+    (larger values are cut off)."""
     approx = result.approximation
     if isinstance(approx, ZeroApproximation):
         return None
@@ -201,16 +220,18 @@ def write_video(path, result, problem, title, n_plot=61, fps=8):
         U = u.reshape(n_plot, n_plot, 2)                                       # [iy, ix, component]
         return U, (p - p.mean()).reshape(n_plot, n_plot)
 
+    names = ["FEM reference"] * problem.has_reference + [f"greedy, M = {result.M}"]
     frames = []
     for t in problem.times[1:]:
         X = driver._at_time(t, xy)
-        frames.append((t, fields(problem.u_exact(X), problem.p_exact(X)),
-                       fields(evaluate_chunked(approx.velocity, X), evaluate_chunked(approx.pressure, X).ravel())))
-    late = np.array([reference[1] for _, reference, _ in frames[len(frames) // 2:]])
+        rows = [fields(problem.u_exact(X), problem.p_exact(X))] if problem.has_reference else []
+        rows.append(fields(evaluate_chunked(approx.velocity, X), evaluate_chunked(approx.pressure, X).ravel()))
+        frames.append((t, *rows))
+    late = np.array([frame[1][1] for frame in frames[len(frames) // 2:]])
     scales = ((0.0, 1.0, r"$|u|$"), (late.min(), late.max(), r"$p$"))
 
     ps.apply()
-    fig, axes = plt.subplots(2, 2, figsize=(11, 9.5))
+    fig, axes = plt.subplots(len(names), 2, figsize=(11, 4.75 * len(names)), squeeze=False)
     for row in axes:
         for ax, (low, high, label) in zip(row, scales):
             fig.colorbar(plt.cm.ScalarMappable(plt.Normalize(low, high), cmap=ps.FIELD_CMAP), ax=ax,
@@ -223,7 +244,7 @@ def write_video(path, result, problem, title, n_plot=61, fps=8):
     # Without the tight bounding box of the template: all frames need the same size.
     with plt.rc_context({"savefig.bbox": None}), writer.saving(fig, path, dpi=120):
         for t, *rows in frames:
-            for row, (U, P), name in zip(axes, rows, ("FEM reference", f"greedy, M = {result.M}")):
+            for row, (U, P), name in zip(axes, rows, names):
                 for ax, F, (low, high, _) in zip(row, (np.linalg.norm(U, axis=-1), P), scales):
                     ax.clear()
                     ax.pcolormesh(x, x, F, shading="auto", cmap=ps.FIELD_CMAP, vmin=low, vmax=high)

@@ -55,9 +55,11 @@ functionals of s_k on the candidate grid: L^t u, u and grad u at Omega_{G,L^t} (
 (u . grad) u is formed from the values of u and grad u), div u at Omega_{G,D}, u at Omega_{G,B}
 and Omega_{G,B_0}. Their kernel columns against the selected functionals are stored when the
 functionals are selected (G of the f-greedy of the Forschungsarbeit), so the values are G alpha.
+On the space--time product grids Omega_{G,L^t}, Omega_{G,D}, Omega_{G,B} only the spatial columns at
+the distinct spatial points are stored (eq. ns_radial_product_blocks).
 The warm start Lambda~_k(s_{k-1}) takes u and grad u at the selected momentum points from the
-same columns. ``column_memory`` limits the stored columns (split over the grids by their number
-of rows); beyond it the residuals are evaluated directly, as without stored columns.
+same columns. ``column_memory`` limits the stored columns (split over the grids by their storage
+per column); columns beyond it are evaluated anew for every residual.
 
 Notation (code -> thesis)
 -------------------------
@@ -142,13 +144,13 @@ class NavierStokesGreedyProblem:
                         "B0": _values(u0_func, self.candidates["B0"], d)}
         self.keys = {c: [point_key(x) for x in X] for c, X in self.candidates.items()}
         # Kernel columns of the residual functionals on the candidate grids (module docstring);
-        # the memory limit is split over the stores in proportion to their numbers of rows.
-        stores = [(c, f) for c in self.candidates for f in RESIDUAL_FTYPES[c]]
-        rows = {cf: len(self.candidates[cf[0]]) * kernel.n_components(cf[1]) for cf in stores}
-        total = max(sum(rows.values()), 1)
-        self.columns = {cf: ExpansionColumns(kernel, cf[1], self.candidates[cf[0]],
-                                             None if column_memory is None else column_memory * rows[cf] / total)
-                        for cf in stores}
+        # the memory limit is split over the stores in proportion to their storage per column.
+        self.columns = {(c, f): ExpansionColumns(kernel, f, self.candidates[c])
+                        for c in self.candidates for f in RESIDUAL_FTYPES[c]}
+        if column_memory is not None:
+            total = max(sum(store.rows_per_column for store in self.columns.values()), 1)
+            for store in self.columns.values():
+                store.max_bytes = column_memory * store.rows_per_column / total
 
     # --------------------------------------------------------- functionals
     def omit_dd(self, point, selected):
@@ -219,11 +221,13 @@ class NavierStokesGreedyProblem:
         This is OptimalRecovery((X_{A,k})_A) of Algorithm alg:ns_cyclic_greedy: the problem
         eq. ns_nlor on the selected point sets, solved by Algorithm alg:gn_recovery. K_Lambda
         is not reassembled or refactorized; its factor in selection order is mapped to the
-        ordering eq. ns_functional_family of the solver by the permutation of the keys.
+        ordering eq. ns_functional_family of the solver by the permutation of the keys. The model
+        reads K_Lambda and the factor from the storage of ``factor`` (no copies), which is valid
+        until the next accepted selection; then ``previous`` gives up its reference.
         """
         model = self.build_model(selected)
         perm = factor.permutation(solver_keys(self.kernel, model.groups))
-        model.assemble(gram=factor.gram(perm), solver=factor.solver(perm))
+        model.assemble(gram=factor.K, solver=factor.solver(perm, copy=False), rows=np.argsort(perm))
         # z~^(0) = Lambda~_k(s_{k-1}): velocity and retained gradient values of the previous
         # approximation at all momentum points of step k (zero for k = 1, s_0 = 0), taken from
         # the stored columns (the selected momentum points are candidates of Omega_{G,L^t}).
@@ -237,6 +241,8 @@ class NavierStokesGreedyProblem:
         if result.termination == "nonfinite" or not np.all(np.isfinite(result.coeffs)):
             raise RecoveryFailed(f"Gauss--Newton ended with '{result.termination}'")
         model.warm_start = zt0
+        if not isinstance(previous, ZeroApproximation):
+            previous.release_gram()
         return model
 
     def describe_recovery(self, approx):

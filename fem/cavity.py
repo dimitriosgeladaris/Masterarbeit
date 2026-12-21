@@ -51,12 +51,12 @@ from mpi4py import MPI
 from scipy.sparse.linalg import splu
 
 # ============================== settings =================================
-nu = 0.01                # viscosity (Re = 1 / nu)
-ramp_time = 0.1          # smooth start of the lid: r(0.1) = 0.63, r(0.2) = 0.98; 0: impulsive start
+nu = 0.1                # viscosity (Re = 1 / nu)
+ramp_time = 0.3          # smooth start of the lid: r(0.1) = 0.63, r(0.2) = 0.98; 0: impulsive start
 T = 1.0                  # final time
-n = 128                   # n x n squares, 4 n^2 triangles
+n = 64                   # n x n squares, 4 n^2 triangles
 degree = 2               # velocity degree k of P_k / P_{k-1}
-n_steps = 1600           # number of time steps, dt = T / n_steps
+n_steps = 800           # number of time steps, dt = T / n_steps
 
 save_reference = True    # True: output/cavity_*.npz, the reference of the greedy experiment
 n_space = 81             # its grid n_space x n_space
@@ -64,7 +64,7 @@ n_times = 41             # its times 0, T/(n_times-1), ..., T (n_steps must be a
 
 n_plot = 101             # plot grid n_plot x n_plot
 save_figures = True     # True: output/cavity_*.png instead of showing the figures
-save_video = False        # True: output/cavity_video.mp4 (.gif without ffmpeg)
+save_video = True        # True: output/cavity_video.mp4 (.gif without ffmpeg)
 n_frames = 100           # approximate number of video frames, equidistant in (0, T]
 fps = 20                 # frames per second
 # =========================================================================
