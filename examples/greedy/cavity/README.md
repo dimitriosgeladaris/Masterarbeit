@@ -4,6 +4,7 @@
 |---|---|
 | `cavity_greedy.py` | thin experiment script (settings block at the top): one velocity kernel DIAG / DIV, Gaussian or Matern, f-greedy and/or geometric greedy |
 | `cavity_model.py` | problem data and finite element reference (`RegularizedCavity`), test monitor, `solve`, optional shape-parameter search, video; kernels and figures come from `../taylor_green/model.py` |
+| `cavity_search.py` | parallel shape-parameter search for both families (one process per triple); stores `Res_V` and the errors against the reference, a restarted search skips finished runs |
 | `_paths.py` | puts `examples/common`, `src` and `../taylor_green` on `sys.path` |
 
 ```bash

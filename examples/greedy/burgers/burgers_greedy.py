@@ -32,7 +32,8 @@ rules = ("fgreedy",)   # selection rules to run and compare (one or both)
 # Kernel shape parameters (eps_u, eps_t) of phi_u(eps_u |x|), psi(eps_t |t|).
 # Gaussian: chosen by the search with validation set below (f-greedy, M_max = 3200, 80 x 60
 # candidates; before: (25, 6), the paper's sigma = (1/20, 1/3), which breaks down at M = 2973).
-# Matern: NOT TUNED YET, the values of examples/collocation/burgers/burgers_chen.py.
+# Matern: chosen by the same search; it confirmed the values of
+# examples/collocation/burgers/burgers_chen.py.
 shape_parameters = {
     "Gaussian": (20.0, 9.0),
     "Matern":   (10.0, 8.0),
@@ -67,7 +68,23 @@ eps_u, eps_t = shape_parameters[family]
 #   (40,  9)        M_max        3200  1.0e-1  1.0e+1   8.6e-1
 #   (40, 12)        M_max        3199  1.6e-1  1.2e+1   8.7e-1
 # eps_t = 4 (search without validation): every eps_u <= 30 broke down; (40, 4) reached M_max with
-# Res 1.7e-3 but Err_u 0.75. Matern: not searched yet (no stored search).
+# Res 1.7e-3 but Err_u 0.75.
+# Matern search (12/2026; same settings, no breakdowns):
+#   (eps_u, eps_t)  termination  M     Res     Res_V    Err_u
+#   ( 5,  4)        M_max        3200  2.6e-4  1.1e+0   1.4e-1
+#   ( 5,  8)        M_max        3200  8.7e-4  1.5e+0   8.1e-2
+#   ( 5, 12)        M_max        3200  3.6e-3  5.9e+0   1.0e-1
+#   (10,  4)        M_max        3199  1.0e-4  1.1e+0   1.5e-1
+#   (10,  8)        M_max        3198  8.3e-4  6.3e-1   8.4e-2   <- smallest Res_V (chosen)
+#   (10, 12)        M_max        3200  3.4e-3  6.9e-1   7.6e-2
+#   (15,  4)        M_max        3199  8.6e-5  1.2e+0   1.7e-1   <- smallest Res
+#   (15,  8)        M_max        3200  9.0e-4  6.8e-1   1.2e-1
+#   (15, 12)        M_max        3199  5.1e-3  6.6e-1   1.1e-1
+#   (20,  4)        M_max        3200  1.0e-4  1.4e+0   2.1e-1
+#   (20,  8)        M_max        3199  1.1e-3  9.8e-1   2.2e-1
+#   (20, 12)        M_max        3200  6.8e-3  9.3e-1   2.3e-1
+# Matern (10, 8) has the smaller Res_V (6.3e-1, Gaussian (20, 9): 8.5e-1) but the larger Err_u
+# (8.4e-2, Gaussian: 8.6e-3).
 optimize_parameters = False
 search_rule = "fgreedy"
 validation = dict(n_interior=2000, n_boundary=200, n_initial=200, seed=1)
@@ -86,7 +103,7 @@ M_max = 3200             # maximal number of scalar functionals (3 per momentum 
                          #   -> M_max = 1600 / 3200 / 6400 / 12800 (Figure 3: M = 2400 -> 6400).
 eps_G = 1e-6             # f-greedy tolerance
 pivot_tol = 1e-12        # Cholesky breakdown test (dmm^2, absolute)
-gn_options = dict(mode="armijo", tol=1e-8, max_iter=50)   # Gauss--Newton of every recovery
+gn_options = dict(mode="armijo", tol=1e-8, max_iter=100)   # Gauss--Newton of every recovery
 nugget = 0.0             # absolute nugget: K_Lambda + nugget I (paper: eta = 1e-10)
 # Without nuggets (Gaussian, M_max = 1500): f-greedy reaches M_max (Err_u ~ 3e-3); the geometric
 # greedy breaks down at M ~ 260 (boundary values at neighbouring times, eps_t = 3). With
