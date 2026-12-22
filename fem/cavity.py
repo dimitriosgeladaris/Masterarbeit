@@ -54,9 +54,9 @@ from scipy.sparse.linalg import splu
 nu = 0.1                # viscosity (Re = 1 / nu)
 ramp_time = 0.3          # smooth start of the lid: r(0.1) = 0.63, r(0.2) = 0.98; 0: impulsive start
 T = 1.0                  # final time
-n = 64                   # n x n squares, 4 n^2 triangles
+n = 128                   # n x n squares, 4 n^2 triangles
 degree = 2               # velocity degree k of P_k / P_{k-1}
-n_steps = 800           # number of time steps, dt = T / n_steps
+n_steps = 1600           # number of time steps, dt = T / n_steps
 
 save_reference = True    # True: output/cavity_*.npz, the reference of the greedy experiment
 n_space = 81             # its grid n_space x n_space
