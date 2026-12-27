@@ -133,7 +133,7 @@ def evaluate_chunked(func, X, chunk=2000):
 
 
 class ExpansionColumns:
-    """Kernel columns of fixed evaluation functionals against the growing expansion, kept over the steps.
+    r"""Kernel columns of fixed evaluation functionals against the growing expansion, kept over the steps.
 
     For s_k = sum_j alpha_j lambda_j^y K(., y), the values of the functionals mu_i of type
     ``ftype`` at the points X are mu_i(s_k) = sum_j (mu_i^x lambda_j^y K(x, y)) alpha_j = (G alpha)_i
@@ -141,98 +141,168 @@ class ExpansionColumns:
     and do not change when the coefficients change; a greedy step only appends functionals.
     As in the f-greedy of the Forschungsarbeit (PDEGreedyWave.fgreedy: G[:, i] = g for the new
     functional, snTemp = G @ alpha), the columns are therefore computed once, when their
-    functional is selected, and every evaluation is the product G alpha: O(N) kernel
-    evaluations per step instead of O(N M_k) for a new evaluation of the expansion.
+    functional is selected: O(N) kernel evaluations per step instead of O(N M_k) for a new
+    evaluation of the expansion.
+
+    Space--time product grids. If X = {t_1, ..., t_T} x {x_1, ..., x_S} and the kernel has a temporal
+    factor, eq. (ns_radial_product_blocks) separates space and time (A = ftype, C the type of
+    lambda_j at (t'_j, x'_j)):
+        mu_(m,i)(s_k) = sum_terms sign sum_j K^S_term(x_m, x'_j) alpha_j psi^(e)(t_i - t'_j),
+        terms (A, C, e, sign): (A, C, 0, +), [A=L] (V, C, 1, +), [C=L] (A, V, 1, -), [A=C=L] (V, V, 2, -).
+    Only the spatial columns K^S_term at the S distinct points are stored, and all time levels
+    follow from one matrix product per term: K^S_term @ (alpha_j psi^(e)(t_i - t'_j))_{j,i}.
+    Other grids (stationary kernels, one time level, random points) store the columns G themselves.
 
     The columns are stored per functional group of the model (solver order: by group, within a
-    group by point in selection order) and appended when a group has new points. A cached point
-    (or mask) that no longer matches the group, e.g. after a replacement or for another run,
-    drops the columns from that point on, so the result always equals approx.apply(ftype, X).
+    group by point in selection order) and appended when a group has new points. All components of
+    a point are stored; the coefficient of a component omitted by the mask is set to zero, so that
+    a replacement ((d, d) omitted afterwards) does not change the stored columns. A cached point
+    that no longer matches the group, e.g. for another run, drops the columns from that point on,
+    so the result always equals approx.apply(ftype, X).
 
-    max_bytes : optional memory limit of the stored columns. When the columns of a step would
-                exceed it, the store is freed and every later evaluation is the direct one
-                (approx.apply on chunks of X), as without stored columns.
+    max_bytes : optional memory limit of the stored columns. Columns that do not fit are not stored
+                but evaluated anew every time; the stored ones are kept.
     """
+
+    CHUNK = 256        # points per block when columns beyond the limit are evaluated anew
 
     def __init__(self, kernel, ftype, X, max_bytes=None):
         self.kernel = kernel
         self.ftype = ftype
         self.X = np.atleast_2d(np.asarray(X, dtype=float))
         self.q = kernel.n_components(ftype)
-        self.n_rows = len(self.X) * self.q
         self.max_bytes = None if max_bytes is None else float(max_bytes)
-        self.direct = False    # True once the memory limit was reached
-        self._groups = {}      # (name, ftype) -> dict(points, mask, ends, G)
+        self.direct = False    # True if columns of the last evaluation did not fit
+        self._groups = {}      # (name, ftype) -> dict(points, G)
+        self._set_product_grid()
+        # Rows of the stored blocks of one term.
+        self.n_rows = (len(self.X) if self.times is None else len(self.space)) * self.q
+
+    def _set_product_grid(self):
+        """times, space and the indices with X[i] = (times[it[i]], space[ix[i]]); times = None if X
+        is not a product grid with several time levels."""
+        self.times = None
+        if not self.kernel.has_time or len(self.X) == 0:
+            return
+        times, it = np.unique(self.X[:, 0], return_inverse=True)
+        space, ix = np.unique(self.X[:, 1:], axis=0, return_inverse=True)
+        it, ix = it.ravel(), ix.ravel()
+        if (len(times) > 1 and len(times) * len(space) == len(self.X)
+                and len(np.unique(ix * len(times) + it)) == len(self.X)):
+            self.times, self.space, self.it, self.ix = times, space, it, ix
+
+    def _terms(self, C):
+        """Terms (row type, column type, order e of psi^(e), sign) for columns of type C."""
+        A = self.ftype
+        terms = [(A, C, 0, 1.0)]
+        if self.times is not None:
+            if A == "L":
+                terms.append(("V", C, 1, 1.0))
+            if C == "L":
+                terms.append((A, "V", 1, -1.0))
+            if A == "L" and C == "L":
+                terms.append(("V", "V", 2, -1.0))
+        return terms
+
+    @property
+    def rows_per_column(self):
+        """Stored numbers per column (upper bound over the column types), to split a memory limit."""
+        return self.n_rows * len(self._terms("L"))
 
     @property
     def nbytes(self):
         return sum(e["G"].nbytes for e in self._groups.values())
 
-    def _grow(self, e, needed):
-        """Storage of the group entry e for ``needed`` columns (doubling); False if over max_bytes."""
-        G = e["G"]
-        cap = max(needed, 2 * G.shape[1])
-        if self.max_bytes is not None:
-            room = int((self.max_bytes - (self.nbytes - G.nbytes)) // (8 * max(self.n_rows, 1)))
-            if needed > room:
-                return False
-            cap = min(cap, room)
-        G_new = np.zeros((self.n_rows, cap))
-        G_new[:, :e["ends"][-1]] = G[:, :e["ends"][-1]]
-        e["G"] = G_new
-        return True
+    def _evaluate(self, C, P):
+        """New columns of the functionals of type C at the points P, shape (n_terms n_rows, len(P) q_C)."""
+        if self.times is None:
+            return self.kernel.block(self.ftype, self.X, C, P)
+        Z = self.space[:, None, :] - P[None, :, 1:]
+        return np.concatenate([self.kernel.spatial_block(a, c, Z).transpose(0, 2, 1, 3).reshape(self.n_rows, -1)
+                               for a, c, _, _ in self._terms(C)])
 
-    def _columns(self, g):
-        """Columns of the group ``g`` (n_rows, g.size), appended for its new points (None: over max_bytes)."""
-        key = (g.name, g.ftype)
-        P = np.atleast_2d(g.points)
-        mask = None if g.mask is None else np.asarray(g.mask, bool).reshape(len(P), -1)
-        e = self._groups.get(key)
-        if e is None:
-            e = self._groups[key] = dict(points=P[:0], mask=None if mask is None else mask[:0],
-                                         ends=np.zeros(1, dtype=int), G=np.zeros((self.n_rows, 0)))
+    def _store(self, g, P):
+        """Store the columns of the group ``g`` (points P) as far as the memory limit allows;
+        returns the storage and the number of leading points it contains."""
+        q = self.kernel.n_components(g.ftype)
+        n_rows = self.n_rows * len(self._terms(g.ftype))
+        e = self._groups.setdefault((g.name, g.ftype), dict(points=P[:0], G=np.zeros((n_rows, 0))))
         # Number of leading cached points that still agree with the group.
         n = min(len(e["points"]), len(P))
         same = np.all(e["points"][:n] == P[:n], axis=1)
-        if (mask is None) != (e["mask"] is None):
-            same[:] = False
-        elif mask is not None:
-            same &= np.all(e["mask"][:n] == mask[:n], axis=1)
         k = n if same.all() else int(np.argmin(same))
-        e["ends"], e["points"] = e["ends"][:k + 1], e["points"][:k]
-        e["mask"] = None if mask is None else mask[:k].copy()
-        if k < len(P):
-            # New columns: only the functionals of the points k, k+1, ... (one block).
-            per_point = (np.full(len(P) - k, self.kernel.n_components(g.ftype)) if mask is None
-                         else mask[k:].sum(axis=1))
-            c0, c1 = e["ends"][-1], e["ends"][-1] + int(per_point.sum())
-            if c1 > e["G"].shape[1] and not self._grow(e, c1):
-                return None
-            e["G"][:, c0:c1] = self.kernel.block(self.ftype, self.X, g.ftype, P[k:],
-                                                 col_mask=None if mask is None else mask[k:])
-            e["ends"] = np.concatenate([e["ends"], c0 + np.cumsum(per_point)])
-            e["points"], e["mask"] = P.copy(), None if mask is None else mask.copy()
-        return e["G"][:, :e["ends"][-1]]
+        n_new = len(P)
+        if n_new * q > e["G"].shape[1]:                        # grow (doubling, up to max_bytes)
+            cap = max(n_new * q, 2 * e["G"].shape[1])
+            if self.max_bytes is not None:
+                room = int((self.max_bytes - (self.nbytes - e["G"].nbytes)) // (8 * max(n_rows, 1)))
+                cap = max(min(cap, room), e["G"].shape[1])
+                n_new = max(min(n_new, cap // q), k)
+            if cap > e["G"].shape[1]:
+                G = np.zeros((n_rows, cap))
+                G[:, :k * q] = e["G"][:, :k * q]
+                e["G"] = G
+        if k < n_new:
+            e["G"][:, k * q:n_new * q] = self._evaluate(g.ftype, P[k:n_new])
+        e["points"] = P[:n_new].copy()
+        return e["G"], n_new
+
+    def _product(self, C, G, t, alpha):
+        """Values at all space--time points, shape (n_rows, T), from the spatial columns G of the
+        functionals of type C at times t with coefficients alpha."""
+        psi = self.kernel.temporal_factors(t, self.times)      # psi^(e)(t'_j - t_i)
+        q = self.kernel.n_components(C)
+        out = 0.0
+        for i, (_, _, order, sign) in enumerate(self._terms(C)):
+            # psi^(e)(t_i - t'_j) = (-1)^e psi^(e)(t'_j - t_i)
+            A = (sign * (-1) ** order) * alpha[:, None] * np.repeat(psi[order], q, axis=0)
+            out = out + G[i * self.n_rows:(i + 1) * self.n_rows] @ A
+        return out
 
     def apply(self, model, idx=None):
         """approx.apply(ftype, X[idx]) = sum over the groups of G_group alpha_group (flat, by
         point and component); idx: optional indices into X (all points by default)."""
-        if not self.direct:
-            rows = (None if idx is None else
-                    (np.asarray(idx, dtype=int)[:, None] * self.q + np.arange(self.q)).ravel())
-            out = np.zeros(self.n_rows if rows is None else len(rows))
-            for g in model.groups:
-                if g.size == 0:
-                    continue
-                G = self._columns(g)
-                if G is None:                       # memory limit: evaluate directly from now on
-                    self.direct, self._groups = True, {}
-                    break
-                out += (G if rows is None else G[rows]) @ model.coeffs[g.slice]
-            else:
-                return out
-        X = self.X if idx is None else self.X[np.asarray(idx, dtype=int)]
-        return evaluate_chunked(lambda Y: model.apply(self.ftype, Y), X).ravel()
+        product = self.times is not None
+        rows = None if idx is None else np.asarray(idx, dtype=int)
+        flat = None if rows is None else (rows[:, None] * self.q + np.arange(self.q)).ravel()
+        if product:
+            out = np.zeros((self.n_rows, len(self.times)))
+        else:
+            out = np.zeros(self.n_rows if flat is None else len(flat))
+        rest = []                                              # parts that are not stored
+        for g in model.groups:
+            if g.size == 0:
+                continue
+            P = np.atleast_2d(g.points)
+            q = self.kernel.n_components(g.ftype)
+            alpha = model.coeffs[g.slice]
+            if g.mask is not None:                             # omitted components: coefficient 0
+                full = np.zeros(len(P) * q)
+                full[np.asarray(g.mask, bool).ravel()] = alpha
+                alpha = full
+            G, n = self._store(g, P)
+            m = n * q
+            if product:
+                if n:
+                    out += self._product(g.ftype, G[:, :m], P[:n, 0], alpha[:m])
+                for i in range(n, len(P), self.CHUNK):
+                    p = P[i:i + self.CHUNK]
+                    out += self._product(g.ftype, self._evaluate(g.ftype, p), p[:, 0],
+                                         alpha[i * q:(i + len(p)) * q])
+            elif n:
+                out += (G[:, :m] if flat is None else G[flat, :m]) @ alpha[:m]
+            if n < len(P):
+                rest.append((g.ftype, P[n:], alpha[m:]))
+        self.direct = bool(rest)
+        if product:
+            values = out.reshape(len(self.space), self.q, len(self.times))
+            it, ix = (self.it, self.ix) if rows is None else (self.it[rows], self.ix[rows])
+            return values[ix, :, it].ravel()
+        if rest:
+            X = self.X if rows is None else self.X[rows]
+            out += evaluate_chunked(lambda Y: sum(self.kernel.block(self.ftype, Y, C, p) @ a for C, p, a in rest),
+                                    X).ravel()
+        return out
 
 
 def point_key(x, decimals=12):
@@ -561,9 +631,13 @@ class IncrementalGramFactor:
         Ks[np.ix_(perm, perm)] = self.K
         return Ks
 
-    def solver(self, perm):
-        """FactorSolver acting in solver order with the inverse factor C in selection order."""
-        return FactorSolver(np.array(self.C), perm, nugget=self.nugget)
+    def solver(self, perm, copy=True):
+        """FactorSolver acting in solver order with the inverse factor C in selection order.
+
+        copy=False: the solver uses the storage of C itself. Appending functionals does not change
+        it, but a replacement does, so it may only be used until the next accepted selection.
+        """
+        return FactorSolver(np.array(self.C) if copy else self.C, perm, nugget=self.nugget)
 
     def groups_in_order(self):
         """One-row FunctionalGroups in selection order (for a direct assembly, e.g. in tests)."""

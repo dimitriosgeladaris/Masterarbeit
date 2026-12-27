@@ -187,22 +187,25 @@ class SPDSolver:
     ``nugget`` adds nugget * I to K (absolute, eps of the Forschungsarbeit), before the
     scaling: the factor is that of K + nugget I. This is a regularization that is not part of
     the thesis; it is zero by default.
+
+    K must be symmetric (only one triangle is used). One copy of K is made, which is scaled and
+    factorized in place; K itself is not changed.
     """
 
     def __init__(self, K, nugget=0.0):
         K = np.asarray(K, dtype=float)
-        if nugget:
-            K = K + nugget * np.eye(K.shape[0])
-        diag = np.diag(K).copy()
+        self.n = K.shape[0]
+        diag = np.diag(K) + nugget
         if np.any(diag <= 0):
             raise np.linalg.LinAlgError("Matrix has nonpositive diagonal entries.")
-        self.n = K.shape[0]
         self.scale = 1.0 / np.sqrt(diag)
-        Ks = K * self.scale[:, None] * self.scale[None, :]
-        Ks = 0.5 * (Ks + Ks.T)
+        Ks = np.array(K.T, order="F")               # K = K^T in the column-major layout of LAPACK
+        Ks[np.diag_indices(self.n)] = diag
+        Ks *= self.scale[:, None]
+        Ks *= self.scale[None, :]
         self.nugget = nugget
         try:
-            self.L = sla.cholesky(Ks, lower=True, check_finite=True)
+            self.L = sla.cholesky(Ks, lower=True, overwrite_a=True, check_finite=True)
         except np.linalg.LinAlgError as exc:
             raise np.linalg.LinAlgError(
                 f"Cholesky factorization failed for a {self.n}x{self.n} Gram matrix "
@@ -219,6 +222,16 @@ class SPDSolver:
         sb = self.scale[:, None] * b if b.ndim == 2 else self.scale * b
         x = sla.cho_solve((self.L, True), sb, check_finite=False)
         return self.scale[:, None] * x if b.ndim == 2 else self.scale * x
+
+    def forward(self, b):
+        """L^{-1} S b (vector or matrix), so that a^T K^{-1} b = forward(a)^T forward(b)."""
+        b = np.asarray(b, dtype=float)
+        sb = self.scale[:, None] * b if b.ndim == 2 else self.scale * b
+        return sla.solve_triangular(self.L, sb, lower=True, check_finite=False)
+
+    def backward(self, w):
+        """S L^{-T} w for a vector w, i.e. K^{-1} b = backward(forward(b))."""
+        return self.scale * sla.solve_triangular(self.L, w, lower=True, trans="T", check_finite=False)
 
     def inv_quadratic(self, b):
         """b^T K^{-1} b = ||L^{-1} S b||_2^2 (one forward substitution).
@@ -303,7 +316,8 @@ class ReducedRecoveryProblem:
     ``jacobian`` (J_p~, n x (M - n), dense or sparse).
     The default ``linearized_system`` forms A K A^T densely; problem classes may
     override it with a structured assembly (e.g. eqs. ns_linearized_cross_blocks and
-    ns_linearized_momentum_block in navier_stokes.py).
+    ns_linearized_momentum_block in navier_stokes.py), and ``solve_linearized`` with a solve
+    that does not form the full matrix.
     """
 
     n: int
@@ -372,6 +386,15 @@ class ReducedRecoveryProblem:
         n = self.n
         return self.K[n:, :n] @ c + self.K[n:, n:] @ (J.T @ c)
 
+    def solve_linearized(self, zt, J, b):
+        """Solve (A K A^T) c = b and return c and z~^GN (Remark gn_comp).
+
+        Reference implementation with the full n x n matrix; problem classes may override it with an
+        equivalent elimination (navier_stokes.NavierStokesRecovery).
+        """
+        c = SPDSolver(self.linearized_system(zt, J)).solve(b)
+        return c, self.gn_free_data(c, J)
+
 
 # =============================================================================
 # 4. Gauss--Newton iteration (Algorithm alg:gn_recovery)
@@ -425,9 +448,7 @@ def gauss_newton_step(problem, zt):
     """
     J = problem.jacobian(zt)
     b = problem.r - problem.P_tilde(zt) + J @ zt
-    Klin = problem.linearized_system(zt, J)
-    c = SPDSolver(Klin).solve(b)
-    zt_gn = problem.gn_free_data(c, J)
+    c, zt_gn = problem.solve_linearized(zt, J, b)
     return zt_gn - zt, c, b, J
 
 

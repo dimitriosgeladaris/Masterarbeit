@@ -5067,8 +5067,7 @@ The block and interpolant formulas require only
 Assumption~\ref{ass:div_free_projected} for $\varphi_u$ and a
 $C^2$ scalar p.d. pressure generator.
 In the radial case, they therefore apply to the generators in
-Table~\ref{tab:div_free_radial_h}, including Gaussians and
-inverse multiquadrics. The proof of
+Table~\ref{tab:div_free_radial_h}, including Gaussians. The proof of
 Theorem~\ref{thm:stokes_wellposed} uses the additional Sobolev decay
 in Assumption~\ref{ass:stokes_kernels}.
 \end{remark}
@@ -6448,6 +6447,62 @@ The next iterate $\tilde z^{\mathrm{new}}=\tilde z^{\mathrm{old}}+\alpha\,\Delta
 
 \newpage
 \section{Numerical experiments}
+\label{sec:numerical_experiments}
+
+In this section, we investigate the numerical behaviour of the
+optimal recovery approach developed in
+Section~\ref{sec:generalized_recovery} and its application to the
+Stokes and Navier--Stokes equations of
+Sections~\ref{sec:stokes} and~\ref{sec:navier_stokes},
+respectively. We consider two implementations. The first
+assembles the full generalized Gram matrix $\mathbf K_\Lambda$
+for prescribed sets of collocation functionals and solves the
+corresponding generalized interpolation or nonlinear optimal
+recovery problem. The second employs a cyclic variant of the $f$-greedy
+algorithm of Section~\ref{subsec:f_greedy} to successively
+select collocation points and the associated linear functionals
+according to the current residual. In view of the computational
+costs of full collocation discussed in
+Section~\ref{subsec:f_greedy}, the greedy approach is of
+primary interest in this work.
+
+We first consider the stationary Stokes problem of
+Section~\ref{sec:stokes}, for which we established the
+well-posedness of the generalized interpolation problem
+\eqref{eq:stokes_recovery} under
+Assumption~\ref{ass:stokes_kernels} for both the componentwise
+and the projected divergence-free velocity kernel in
+Theorem~\ref{thm:stokes_wellposed}. Since the problem is linear,
+we can investigate the influence of the sampling strategy and
+the choice of the velocity kernel independently of the
+treatment of the nonlinearity.
+
+As a first nonlinear example, we consider the one-dimensional
+viscous Burgers equation studied in
+\cite[Section~3.5.2]{Chen2021SolvingAL}. Since the problem
+is scalar-valued, we can investigate the treatment of the
+nonlinearity independently of the choice of the matrix-valued
+velocity kernel. To this end, we compare the full-step
+Gauss--Newton iteration with its extension by Armijo
+backtracking in Algorithm~\ref{alg:gn_recovery} for full
+collocation. Subsequently, we investigate whether the
+$f$-greedy algorithm achieves comparable approximation
+errors with fewer scalar linear functionals and without
+additional regularization of the generalized Gram matrix.
+
+Finally, we consider the time-dependent Navier--Stokes
+equations in two spatial dimensions. We employ the
+space--time product kernels \eqref{eq:ns_product_kernel}
+and solve the reduced nonlinear optimal recovery problem
+\eqref{eq:ns_reduced_recovery} of
+Proposition~\ref{prop:ns_reduction} in each greedy step. We assess the resulting approximation for two examples.
+
+
+For every numerical experiment the same computer (AMD Ryzen 7 5700X 8-Core Processor 3,4GHz, 16GB RAM) is used. The methods are implemented in Python and the code is available for full reproducibility \footnote{\url{TODO}}.
+
+Before turning to the examples, we
+describe a cyclic $f$-greedy algorithm, followed by the error measures and the strategy
+for selecting the kernel shape parameters.
 \subsection{Details on the implementation}
 \subsubsection{A cyclic $f$-greedy algorithm}
 \label{subsec:ns_cyclic_greedy}
@@ -6589,6 +6644,57 @@ cycle. The procedure is shown in Algorithm \ref{alg:ns_cyclic_greedy}.
 \EndFor
 \end{algorithmic}
 \end{algorithm}
+
+\begin{remark}[Maximum expansion size]
+The parameter $M_{\max}$ in Algorithm~\ref{alg:ns_cyclic_greedy}
+prescribes an upper bound on the number of scalar linear
+functionals in $\Lambda$ and hence on the dimension of the
+generalized Gram matrix $\mathbf K_\Lambda$.
+
+To illustrate this, after $k$ greedy iterations, we have selected
+$k$ collocation points, i.e.,
+\[
+    k=\sum_{\mathcal A\in\{\pi_1,\ldots,\pi_m\}}
+    |X_{\mathcal A,k}|,
+\]
+where coinciding momentum and divergence points count as two
+selections. The corresponding number of scalar functionals $M_k$,
+however, depends on the underlying PDE, the choice of the kernel
+and the selected collocation points.
+
+For the two-dimensional Stokes problem, we obtain
+\[
+    M_k=2|X_{\mathcal L,k}|+2|X_{\mathcal B,k}|
+    +|X_{\mathcal D,k}|,
+\]
+where $X_{\mathcal D,k}=\emptyset$ for the divergence-free
+velocity kernel.
+
+For nonlinear optimal recovery, we additionally require the
+functionals associated with the nonlinear term. For the
+one-dimensional Burgers equation, we obtain
+\[
+    M_k=3|X_{\mathcal L^t,k}|+|X_{\mathcal B,k}|
+    +|X_{\mathcal B_0,k}|.
+\]
+For the two-dimensional Navier--Stokes equations, we obtain
+\[
+    M_k=7|X_{\mathcal L^t,k}|+2|X_{\mathcal B,k}|
+    +2|X_{\mathcal B_0,k}|
+\]
+for the divergence-free velocity kernel and
+\[
+\begin{aligned}
+    M_k={}&8|X_{\mathcal L^t,k}|+2|X_{\mathcal B,k}|
+    +2|X_{\mathcal B_0,k}|\\
+    &+|X_{\mathcal D,k}|
+    -|X_{\mathcal L^t,k}\cap X_{\mathcal D,k}|
+\end{aligned}
+\]
+for the componentwise velocity kernel. The last term accounts
+for the omitted $(2,2)$ gradient functional at coinciding
+momentum and divergence points.
+\end{remark}
 Within \textsc{OptimalRecovery}, Algorithm~\ref{alg:gn_recovery} is
 initialized with $\tilde z^{(0)}:=\tilde\Lambda_k(s_{k-1})$, where
 $\tilde\Lambda_k$ denotes the retained velocity and gradient functionals
@@ -6597,7 +6703,7 @@ initial guess vanishes, the first Gauss--Newton
 linearization reduces to unsteady Stokes collocation on the
 currently selected point sets. If no momentum points have
 been selected yet, the recovery problem is linear. We use $\sigma=10^{-4}$, $\beta=0.5$,
-$\epsilon=10^{-8}$ and $k_{\max}=50$.
+$\epsilon=10^{-8}$ and $k_{\max}=100$.
 In all numerical experiments below we set the tolerance as
 $\epsilon_\mathrm{G} = 10^{-6}$. Each call to \textsc{OptimalRecovery} in
 Algorithm~\ref{alg:ns_cyclic_greedy} uses the Cholesky factor of
@@ -6721,19 +6827,39 @@ $\epsilon_{\mathrm G}$ only on the remaining candidates of each
 condition.
 
 \begin{remark}[Choice of kernels]
-Throughout the numerical experiments, we consider Gaussian and
-Mat\'ern kernels. We restrict ourselves to the same kernel family
-for all spatial and temporal factors. In the Mat\'ern case, we
-further use the same smoothness parameter for the scalar spatial
-generators of the velocity and pressure kernels, as in
-\cite[Section~5]{Wendland_2009}.
-For the Navier--Stokes kernel \eqref{eq:ns_product_kernel},
-$\varepsilon_u$ and $\varepsilon_p$ denote the spatial shape
-parameters of the velocity and pressure kernels, respectively,
-and $\varepsilon_t$ denotes the shape parameter of the shared
-temporal factor $\psi$. The kernel of the stationary Stokes problem
-has no temporal factor, and the kernel of the Burgers equation has
-no pressure kernel.
+Unless stated otherwise, we employ the matrix-valued kernel
+constructions introduced in
+\eqref{eq:stokes_diagonal_kernel} and \eqref{eq:stokes_divfree_kernel}
+and their space--time extensions \eqref{eq:ns_product_kernel}
+throughout the numerical experiments. In particular, we consider
+either the diagonal velocity kernel $\varphi_u I_d$ or the
+divergence-free velocity kernel $\Phi_{\mathrm{div}}$ generated
+by $\varphi_u$.
+
+For the scalar spatial generators $\varphi_u$ and $\varphi_p$,
+we consider the Gaussian and Mat\'ern kernels listed in
+Table~\ref{tab:div_free_radial_h}. We restrict ourselves to the
+same kernel family for all spatial and temporal factors. In the
+Mat\'ern case, we further use the same smoothness parameter for
+$\varphi_u$ and $\varphi_p$.
+
+We denote the spatial shape parameters of $\varphi_u$ and
+$\varphi_p$ by $\varepsilon_u$ and $\varepsilon_p$, respectively,
+and the shape parameter of the shared temporal factor $\psi$ by
+$\varepsilon_t$.
+
+We emphasize that the Gaussian kernel does not satisfy the
+algebraic Fourier decay \eqref{eq:stokes_kernel_decay} of
+Assumption~\ref{ass:stokes_kernels}. Consequently, the
+well-posedness result of Theorem~\ref{thm:stokes_wellposed}
+does not directly apply to this choice of kernel. However,
+as discussed in Remark~\ref{rem:stokes_divfree_generators},
+the additional Sobolev decay is only required for the proof
+of well-posedness, whereas the construction of the generalized
+Gram matrix and the corresponding interpolant remains valid
+for Gaussian generators. We therefore include the Gaussian
+kernel in our numerical investigations alongside the Mat\'ern
+kernels.
 \end{remark}
 
 \begin{remark}[Choice of shape parameters]
@@ -6832,14 +6958,146 @@ variable and subtract the discrete spatial mean of each pressure over $X_{\mathr
 For the Burgers equation, $\mathrm{Err}_u$ is the relative error
 of the scalar solution.
 
-\subsection{Stokes}
-\subsection{Burgers}
+\subsection{Stationary Stokes problem}
+\label{subsec:exp_stokes}
 
-\subsection{Navier-Stokes}
+We first consider the stationary Stokes problem of
+Section~\ref{sec:stokes}. Since the problem is linear, each greedy
+step reduces to a generalized interpolation problem and no
+Gauss--Newton iteration is required. We investigate whether, for a
+given expansion size $M_k$, the cyclic $f$-greedy algorithm yields
+smaller velocity and pressure errors than the geometric greedy
+algorithm. We further investigate how the choice of the velocity
+kernel affects these errors.
+
+In addition to the componentwise kernel $\varphi_u I_2$ of
+\eqref{eq:stokes_diagonal_kernel} and the projected kernel
+$\Phi_{\mathrm{div}}$ of \eqref{eq:Phi_div}, we consider the
+differential kernel $\Phi_{\mathrm{diff}}$ defined in
+\eqref{eq:div_free_standard_kernel}. In view of the numerical
+results obtained by Wendland for the stationary Stokes equations
+in \cite[Table~5.1]{Wendland_2009}, we use $\Phi_{\mathrm{diff}}$
+as a benchmark for our projected kernel. We restrict its use as
+a velocity kernel to this experiment.
+
+For both $\Phi_{\mathrm{div}}$ and $\Phi_{\mathrm{diff}}$, every
+element of the velocity RKHS is divergence-free. Hence,
+$\nabla\cdot s_u=0$ throughout $\Omega$ for any choice of
+collocation points. We therefore collocate the divergence constraint
+only for the componentwise kernel.
+
+\emph{Problem setup.}
+We consider \eqref{eq:stokes_momentum}--\eqref{eq:stokes_boundary}
+on $\Omega=(0,1)^2$ with $\nu=1$. To obtain a problem with a known
+analytical solution, we prescribe a localized vortex and determine
+$f$ and $g$ by substitution. For $\gamma=50$ and
+$(a,b)=(\tfrac12,\tfrac12)$, let
+\[
+  q(t):=t^2(1-t)^2,\qquad
+  E(x):=\exp\bigl(-\gamma\bigl((x_1-a)^2+(x_2-b)^2\bigr)\bigr).
+\]
+We define the stream function $\psi(x):=q(x_1)q(x_2)E(x)$ and set
+\begin{equation}
+\label{eq:exp_stokes_solution}
+  u^*(x):=C_u
+  \begin{pmatrix}
+    \partial_2\psi(x)\\
+    -\partial_1\psi(x)
+  \end{pmatrix},
+  \qquad
+  p^*(x):=C_p(x_1-a)E(x).
+\end{equation}
+By construction, $\nabla\cdot u^*=0$. Since $q$ and $q'$ vanish
+at both $0$ and $1$, we have $u^*=0$ on $\partial\Omega$.
+We thus prescribe
+\[
+  f:=-\nu\Delta u^*+\nabla p^* \quad\text{in }\Omega,
+  \qquad g:=0 \quad\text{on }\partial\Omega.
+\]
+We choose
+\[
+  C_u:=\left(\max_{x\in\overline\Omega}
+              \|\nabla\psi(x)\|_2\right)^{-1},
+  \qquad C_p:=\sqrt{2\gamma\mathrm e}.
+\]
+Since $\|u^*(x)\|_2=C_u\|\nabla\psi(x)\|_2$ and $p^*$ attains
+its extrema at $(a\pm1/\sqrt{2\gamma},b)$,
+we obtain
+\[
+  \|u^*\|_{L^\infty(\Omega;\mathbb R^2)}
+  =\|p^*\|_{L^\infty(\Omega)}=1.
+\]
+
+The velocity, the pressure and the right-hand side are concentrated
+near the center of the square. This choice allows us to examine
+whether the $f$-greedy algorithm selects more momentum points in
+the vicinity of the vortex than the geometric greedy algorithm,
+which selects points independently of the data.
+
+\emph{Choice of kernels.}
+We consider Gaussian and Mat\'ern generators. In the Mat\'ern
+case, we choose for each construction the smallest order $\tau_u$
+in the family of Lemma~\ref{lem:div_free_matern} for which
+$K_u\in C^4$ as required in \eqref{eq:stokes_general_regularity}.
+For the componentwise and the projected kernel, $\tau_u>d/2+2$
+suffices, see Assumption~\ref{ass:stokes_kernels} and
+Corollary~\ref{cor:div_free_sobolev}. Since the differential
+construction \eqref{eq:div_free_standard_kernel} involves second
+derivatives of $\varphi_u$, we require $\varphi_u\in C^6$ and
+hence $\tau_u>d/2+3$ in this case. Restricting ourselves to
+half-integer Bessel orders $\tau_u-d/2$, we obtain for $d=2$
+\[
+  \tau_u=\frac72 \quad\text{for }\varphi_u I_2
+  \text{ and }\Phi_{\mathrm{div}},\qquad
+  \tau_u=\frac92 \quad\text{for }\Phi_{\mathrm{diff}}.
+\]
+
+The higher order of the generator in the differential construction
+compensates for the factor $\|\omega\|_2^2$ in its Fourier
+representation, see Remark~\ref{rem:div_free_differential_construction}.
+Thus, the scalar Fourier weights of both divergence-free kernels
+decay like $\|\omega\|_2^{-7}$ as $\|\omega\|_2\to\infty$.
+For the pressure generator, we set $\tau_p=\tau_u$.
+
+\emph{Discretization.}
+We use an equidistant $100\times100$ grid on $\overline\Omega$.
+Its $9\,604$ interior points form $\Omega_{G,\mathcal L}$ and,
+for the componentwise kernel, also $\Omega_{G,\mathcal D}$.
+The $396$ boundary points form $\Omega_{G,\mathcal B}$.
+For the stationary problem, the cycles
+\eqref{eq:ns_greedy_cycles} reduce to
+\[
+  \pi_{\mathrm{comp}}=(\mathcal L,\mathcal D,\mathcal B,
+                        \mathcal L,\mathcal D),\qquad
+  \pi_{\mathrm{df}}=(\mathcal L,\mathcal B,\mathcal L),
+\]
+where $\pi_{\mathrm{df}}$ applies to both divergence-free kernels.
+We set $M_{\max}=500$ and $\epsilon_{\mathrm G}=10^{-6}$.
+
+We choose $(\varepsilon_u,\varepsilon_p)$ as described in
+Section~\ref{subsubsec:error_measures}, separately for each
+velocity kernel, kernel family and selection rule. For validation,
+we draw $2\,000$ points in $\Omega$ and $400$ points on
+$\partial\Omega$ uniformly and independently of the grid.
+In this experiment, we evaluate the errors on the full candidate
+grid, i.e., $|X_{\mathrm{test}}|=10\,000$ and
+$|X_{\mathrm{test}}\cap\partial\Omega|=396$.
+
+
+\subsection{Scalar Burgers equation}
+
+\subsection{Navier--Stokes equations}
 \subsubsection{Taylor--Green vortex}
 \subsubsection{Regularized lid-driven cavity}
 \textcolor{red}{Hier zertifizieren was die state of the art method ist}
 
+
+\newpage
+\section{Conclusion and outlook}
+\begin{itemize}
+    \item Polynomial backsearch Armijo
+    \item Map functionals into RKHS unit sphere to avoid cycle and give a weight
+\end{itemize}
 \newpage
 \printbibliography
 

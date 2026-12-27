@@ -158,6 +158,31 @@ def test_linearized_blocks_match_congruence(case):
     assert np.array_equal(blockwise[nL:, nL:], m.K[nL:m.n, nL:m.n])
 
 
+@pytest.mark.parametrize("nugget", [0.0, 1e-3])
+@pytest.mark.parametrize("case", list(CASES))
+def test_elimination_of_the_linear_constraints_matches_the_full_system(case, nugget):
+    """c and z~^GN from the reduced system of size d N_Lt equal those of (A K A^T) c = b, also if the
+    Gram matrix is passed in another order."""
+    m = CASES[case]()
+    m.nugget = nugget
+    m.assemble()
+    rng = np.random.default_rng(6)
+    zt = 0.3 * rng.normal(size=m.M - m.n)
+    J = m.jacobian(zt)
+    b = m.r - m.P_tilde(zt) + J @ zt
+    c_ref = SPDSolver(m.linearized_system(zt, J)).solve(b)
+    zt_ref = m.gn_free_data(c_ref, J)
+    perm = rng.permutation(m.M)                       # row f of the passed matrix = functional perm[f]
+    gram = assemble_gram(m.kernel, m.groups)
+    K = m.K.copy()
+    for rows in (None, np.argsort(perm)):
+        m.assemble(gram=gram if rows is None else gram[np.ix_(perm, perm)], solver=m.K_solver, rows=rows)
+        assert np.array_equal(m.K, K)
+        c, zt_gn = m.solve_linearized(zt, J, b)
+        assert np.allclose(zt_gn, zt_ref, rtol=0, atol=1e-7 * np.abs(zt_ref).max())
+        assert np.allclose(c, c_ref, rtol=0, atol=1e-6 * np.abs(c_ref).max())
+
+
 def test_gauss_newton_step_solves_the_subproblem():
     """Theorem 'Gauss--Newton step as linear optimal recovery' and Lemma 'Descent property'."""
     m = small_ns("divfree", nx=4, nt=2)

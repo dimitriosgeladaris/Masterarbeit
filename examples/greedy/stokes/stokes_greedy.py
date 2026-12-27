@@ -141,13 +141,13 @@ M_max = 500             # maximal number of scalar functionals
 eps_G = 1e-6             # f-greedy tolerance
 pivot_tol = 1e-12        # Cholesky breakdown test (dmm^2, absolute)
 
-n_test = 100             # test mesh n x n (incl. boundary) for the errors
-monitor_every = 10       # test errors and residuals every ... steps (1 = every step, slower)
+n_test = 150             # test mesh n x n (incl. boundary) for the errors
+monitor_every = 1       # test errors and residuals every ... steps (1 = every step, slower)
 n_plot = 161             # plot grid for the solution fields
 verbose = False          # print the errors every monitor_every steps
 
 # Optional: save the figures to output/experiments/<name>_*.{pdf,png} instead of showing them.
-save_figures = False
+save_figures = True
 # =========================================================================
 
 problem = StokesVortex(gamma=gamma, a=center[0], b=center[1], C_u=C_u, C_p=C_p)
