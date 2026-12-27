@@ -5,15 +5,21 @@ Every combination of the grids below is one run of cavity_model.solve in its own
 The problem, candidate grids, tolerances, validation points and test mesh are those of cavity_greedy.py.
 Stored for every run:
     res_val         final validation residual Res_V (random points off the candidate grids),
+    res_val_rms     root mean square of the momentum residual at the validation points,
+    res_val_inner   maximum of the momentum residual at the validation points with wall distance > h (the
+                    momentum candidates start at the distance h = 1/(n_space-1), and Res_V is usually attained
+                    in the strip between them and the wall),
     err_u, err_p    final errors against the finite element reference,
     history         M, err_u, err_p and Res every monitor_every steps (so smaller M can be read off),
     termination     breakdowns are stored too, but marked as not admissible.
 The parameters are chosen as in the thesis: smallest Res_V, breakdowns excluded. The reference is not used
-for the choice; the smallest Err_u is printed next to it for comparison.
+for the choice; the runs with the smallest res_val_rms, res_val_inner and Err_u are printed for comparison.
 
 Run with:  python cavity_search.py            (nohup python -u cavity_search.py > search.log 2>&1 &)
 Output:    output/shape_search/parallel_<name>.jsonl, one line per finished run. A restarted search skips the
-           finished runs; if all are finished, only the tables are printed.
+           finished runs; if all are finished, only the tables are printed. If a process dies (e.g. out of
+           memory), no new runs are started, the running ones are finished and stored, and the search stops
+           with an error.
 """
 
 import os
@@ -26,6 +32,7 @@ import io
 import itertools
 import json
 import multiprocessing as mp
+from multiprocessing.connection import wait
 from time import perf_counter
 
 import _paths  # noqa: F401
@@ -33,7 +40,6 @@ import cavity_greedy as experiment
 import cavity_model as cm
 import grids
 import numpy as np
-from error_measures import training_residuals
 from shape_parameters import BREAKDOWN
 
 # ============================== settings =================================
@@ -42,9 +48,10 @@ workers = 24                    # parallel processes (at most the number of core
 kernel = "DIV"                  # velocity kernel: "DIAG" or "DIV"
 rule = "fgreedy"                # selection rule: "fgreedy" or "geometric"
 M_max = 4500                    # maximal number of scalar functionals (DIV: 18 per 4 points, 1000 points)
+# Coarse grid (1st run). 2nd run: finer grid around the best triples, same M_max; finished runs are reused.
 search_grid = {
-    "Gaussian": dict(u=[4.5, 5.5, 6.5, 8.0, 10.0], p=[2.5, 3.5, 5.0, 7.0, 9.0], t=[2.0, 3.0, 4.0, 5.5, 7.0]),
-    "Matern":   dict(u=[1.5, 2.0, 3.0, 4.0, 5.5], p=[1.0, 2.0, 3.0, 4.0, 6.0], t=[1.5, 2.5, 4.0, 5.5, 7.5])}
+    "Gaussian": dict(u=[4.5, 5.5, 6.5, 8.0], p=[2.5, 5.0, 9.0], t=[2.0, 3.5, 6.0]),
+    "Matern":   dict(u=[1.5, 2.2, 3.2, 4.8], p=[1.0, 2.5, 5.0], t=[1.5, 3.0, 6.0])}
 n_best = 10                     # rows of the printed tables
 # =========================================================================
 
@@ -64,6 +71,16 @@ def _number(x):
     return float(x) if x is not None and np.isfinite(x) else None
 
 
+def validation_residuals(validation, approx, problem, h):
+    """Res_V as in error_measures.training_residuals, and the two momentum residuals of the docstring."""
+    residuals = {c: validation.residuals(approx, c) for c in dict.fromkeys(validation.cycle)}
+    momentum, x = residuals["Lt"], validation.candidates["Lt"][:, 1:]
+    wall_distance = np.minimum(x - problem.lows, problem.highs - x).min(axis=1)
+    return dict(res_val=_number(max(float(np.max(r)) for r in residuals.values())),
+                res_val_rms=_number(np.sqrt(np.mean(momentum ** 2))),
+                res_val_inner=_number(np.max(momentum[wall_distance > h])))
+
+
 def run(task):
     """One parameter combination; returns its line of the output file."""
     family, eps, s = task
@@ -77,19 +94,61 @@ def run(task):
                               n_test=s["n_test"], n_test_t=s["n_test_t"], monitor_every=s["monitor_every"])
         points = grids.random_space_time_cylinder(problem.lows, problem.highs, t_max=s["T"], **s["validation"])
         velocity_pressure = cm.driver.build_kernel(s["kernel"], family, *eps, s["nu"])
-        validation = training_residuals(cm.greedy_problem(problem, velocity_pressure, points, column_memory=0),
-                                        result.approximation)
+        validation = validation_residuals(cm.greedy_problem(problem, velocity_pressure, points, column_memory=0),
+                                          result.approximation, problem, 1.0 / (s["n_space"] - 1))
     except (np.linalg.LinAlgError, FloatingPointError) as exc:      # as in src/shape_parameters.py
         return dict(entry, termination="error", message=f"{type(exc).__name__}: {exc}", admissible=False,
-                    M=0, res=None, res_val=None, err_u=None, err_p=None, history=[], time=perf_counter() - start)
+                    M=0, res=None, res_val=None, res_val_rms=None, res_val_inner=None, err_u=None, err_p=None,
+                    history=[], time=perf_counter() - start)
     last = result.records[-1]
     history = [[r["M"]] + [_number(r.get(key)) for key in ("err_u", "err_p", "res_all")]
                for r in result.records if r.get("err_u") is not None]
-    res_val = _number(validation["res_all"])
+    res_val = validation["res_val"]
     return dict(entry, termination=result.termination, message=result.message,
                 admissible=result.termination not in BREAKDOWN and res_val is not None, M=int(result.M),
-                res=_number(last["res_all"]), res_val=res_val, err_u=_number(last.get("err_u")),
+                res=_number(last["res_all"]), **validation, err_u=_number(last.get("err_u")),
                 err_p=_number(last.get("err_p")), history=history, time=perf_counter() - start)
+
+
+def _process(task, sender):
+    """Main function of a process: one run, its result is sent to the search."""
+    with sender:
+        sender.send(run(task))
+
+
+def run_all(tasks):
+    """Results of the tasks in the order they finish, at most ``workers`` processes at a time. Every run has
+    its own process, which returns its memory; spawn: no BLAS state is inherited. A process that ends without
+    a result (killed, or an exception not handled in ``run``) stops the search as described above."""
+    context = mp.get_context("spawn")
+    waiting, running, failed = list(reversed(tasks)), {}, []
+    while running or (waiting and not failed):
+        while waiting and not failed and len(running) < workers:
+            task = waiting.pop()
+            receiver, sender = context.Pipe(duplex=False)
+            process = context.Process(target=_process, args=(task, sender), daemon=True)
+            process.start()
+            sender.close()
+            running[receiver] = process, task
+        ready = wait([*running, *(process.sentinel for process, _ in running.values())])
+        for receiver, (process, task) in list(running.items()):
+            if receiver not in ready and process.sentinel not in ready:
+                continue
+            try:
+                entry = receiver.recv() if receiver.poll() else None
+            except (EOFError, OSError):                 # ended without a result
+                entry = None
+            process.join()
+            receiver.close()
+            del running[receiver]
+            if entry is None:
+                failed.append(f"{task[0]} {task[1]} (exit code {process.exitcode})")
+                print(f"Process died: {failed[-1]}. No new runs, waiting for {len(running)} running.", flush=True)
+            else:
+                yield entry
+    if failed:
+        raise RuntimeError(f"No result from {', '.join(failed)}; {len(waiting)} runs not started. Exit code -9: "
+                           "killed, probably out of memory (reduce workers). Start again to continue.")
 
 
 def load(path, settings):
@@ -109,16 +168,23 @@ def load(path, settings):
 
 def report(family, entries):
     """Table of the best runs by Res_V, and the comparison with the smallest Err_u."""
+    columns = ("res_val", "res_val_rms", "res_val_inner", "err_u", "err_p")
+
     def row(e):
-        values = " ".join(f"{np.nan if e[key] is None else e[key]:10.3e}" for key in ("res_val", "err_u", "err_p"))
+        values = " ".join(f"{np.nan if e.get(key) is None else e[key]:10.3e}" for key in columns)
         return (f"  {e['eps'][0]:6g} {e['eps'][1]:6g} {e['eps'][2]:6g}  {values}  {e['M']:5d}  {e['time']:6.0f}"
                 f"  {e['termination']}")
 
     admissible = sorted((e for e in entries if e["admissible"]), key=lambda e: e["res_val"])
     print(f"\n{family}: {len(entries)} runs, {len(entries) - len(admissible)} excluded")
-    print("   eps_u  eps_p  eps_t       Res_V      Err_u      Err_p      M  time/s  termination")
+    print("   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination")
     for e in admissible[:n_best]:
         print(row(e))
+    for key, name in (("res_val_rms", "RMS"), ("res_val_inner", "inner")):
+        with_value = [e for e in admissible if e.get(key) is not None]
+        if with_value:
+            print(f"  smallest {name}:")
+            print(row(min(with_value, key=lambda e: e[key])))
     with_error = [e for e in entries if e["err_u"] is not None]
     if with_error:
         print("  smallest Err_u, excluded runs included:")
@@ -152,11 +218,9 @@ def main():
           f"{workers} processes\n{path}", flush=True)
     if tasks:
         start = perf_counter()
-        # spawn: no BLAS state is inherited; a new process per run returns its memory
-        with (mp.get_context("spawn").Pool(min(workers, len(tasks)), maxtasksperchild=1) as pool,
-              open(path, "a", encoding="utf-8") as fh):
+        with open(path, "a", encoding="utf-8") as fh:
             fh.write("\n")                              # ends a line cut off by an earlier stop
-            for i, e in enumerate(pool.imap_unordered(run, tasks, chunksize=1), 1):
+            for i, e in enumerate(run_all(tasks), 1):
                 fh.write(json.dumps(e) + "\n")
                 fh.flush()
                 done[e["family"], tuple(e["eps"])] = e

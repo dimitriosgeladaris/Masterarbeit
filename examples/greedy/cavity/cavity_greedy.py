@@ -39,13 +39,16 @@ T = 1.0                  # final time
 reference_dir = os.path.join(_ROOT, "fem", "output")     # FEM references (errors only)
 
 kernel = "DIV"                  # velocity kernel: "DIAG" or "DIV"
-family = "Matern"               # generator family: "Gaussian" or "Matern" (velocity, pressure, time)
+family = "Gaussian"               # generator family: "Gaussian" or "Matern" (velocity, pressure, time)
 rules = ("fgreedy",)            # selection rules: "fgreedy", "geometric" (one or both)
 
 # Kernel shape parameters (eps_u, eps_p, eps_t) of phi_u(eps_u r), phi_p(eps_p r), psi(eps_t |t|).
 # Not tuned (Re = 100): the best of two hand-picked triples per family at M = 500 (DIV, f-greedy), by the residual Res.
 eps = {"Gaussian": dict(fgreedy=(3.5, 2.5, 2.0), geometric=(6.0, 4.0, 4.0)),
        "Matern":   dict(fgreedy=(2, 2.0, 2.5), geometric=(3.0, 3.0, 6.0))}[family]
+
+eps = {"Gaussian": dict(fgreedy=(5, 5, 3), geometric=(6.0, 4.0, 4.0)),
+       "Matern":   dict(fgreedy=(1.5, 1.5, 2), geometric=(3.0, 3.0, 6.0))}[family]
 
 # Optional: choose them by the search of the thesis instead (smallest final validation residual Res_V,
 # breakdowns excluded; no reference solution needed). Stored in output/shape_search/ and reused.
@@ -55,18 +58,18 @@ search_grid = dict(u=[3.5, 5.0, 7.0], p=[2.0, 3.5, 5.0], t=[1.5, 3.0, 5.0])
 
 n_space = 20             # candidate grid n_space x n_space on [0,1]^2 (h = 1/(n_space-1))
 n_time = 20              # candidate time levels t_k = k T / n_time, k = 1..n_time
-M_max = 4000             # maximal number of scalar functionals
+M_max = 4500             # maximal number of scalar functionals
 eps_G = 1e-6             # f-greedy tolerance
 pivot_tol = 1e-12        # Cholesky breakdown test (dmm^2, absolute)
 gn_options = dict(mode="armijo", tol=1e-8, max_iter=100)   # Gauss--Newton of every recovery
 
 n_test = 18              # test mesh n_test x n_test (incl. boundary) ...
 n_test_t = 21            # ... at n_test_t equidistant times (incl. 0 and T; must be exported times)
-monitor_every = 50       # test errors and residuals every ... steps
+monitor_every = 100       # test errors and residuals every ... steps
 n_plot = 81              # plot grid for the solution fields
 t_map = 0.5              # time of the field figures (an exported time)
 
-save_figures = True      # output/experiments/<name>_*.{pdf,png} instead of showing the figures
+save_figures = False      # output/experiments/<name>_*.{pdf,png} instead of showing the figures
 save_video = False        # output/experiments/<name>_<rule>.mp4: greedy next to the reference
 # =========================================================================
 
