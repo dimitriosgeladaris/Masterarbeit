@@ -1,0 +1,22 @@
+# Shape-parameter search on HTCondor:  condor_submit cavity_search.sub
+# n_parts jobs, each does its share of the combinations. Submitting again continues an interrupted search.
+# Tables of all finished runs:  python cavity_search.py report
+# request_cpus must equal `workers` in cavity_search.py (jobs using more cores than requested are preempted).
+n_parts               = 5
+batch_name            = kernel_test
+universe              = vanilla
+initialdir            = /tikhome/jroth/Documents/kernel_test/Masterarbeit/examples/greedy/cavity
+executable            = /tikhome/jroth/anaconda3/envs/hc/bin/python
+transfer_executable   = False
+arguments             = "-u cavity_search.py $(Process) $(n_parts)"
+environment           = "HOME=/tikhome/jroth MPLBACKEND=Agg"
+should_transfer_files = NO
+request_cpus          = 2
+request_memory        = 5GB
+request_disk          = 100MB
+# cip22 is matched but never starts a job (Dec 2026)
+requirements          = (TARGET.Machine != "cip22.icp.uni-stuttgart.de")
+output                = output/shape_search/condor_$(Cluster)_$(Process).out
+error                 = output/shape_search/condor_$(Cluster)_$(Process).err
+log                   = output/shape_search/condor_$(Cluster).log
+queue $(n_parts)

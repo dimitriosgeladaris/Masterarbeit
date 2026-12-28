@@ -1,0 +1,276 @@
+000 (114191.000.000) 2026-12-28 23:00:17 Job submitted from host: <129.69.120.103:9618?addrs=129.69.120.103-9618&alias=chiru.icp.uni-stuttgart.de&noUDP&sock=schedd_2406_e4f4>
+...
+000 (114191.001.000) 2026-12-28 23:00:17 Job submitted from host: <129.69.120.103:9618?addrs=129.69.120.103-9618&alias=chiru.icp.uni-stuttgart.de&noUDP&sock=schedd_2406_e4f4>
+...
+000 (114191.002.000) 2026-12-28 23:00:17 Job submitted from host: <129.69.120.103:9618?addrs=129.69.120.103-9618&alias=chiru.icp.uni-stuttgart.de&noUDP&sock=schedd_2406_e4f4>
+...
+000 (114191.003.000) 2026-12-28 23:00:17 Job submitted from host: <129.69.120.103:9618?addrs=129.69.120.103-9618&alias=chiru.icp.uni-stuttgart.de&noUDP&sock=schedd_2406_e4f4>
+...
+000 (114191.004.000) 2026-12-28 23:00:17 Job submitted from host: <129.69.120.103:9618?addrs=129.69.120.103-9618&alias=chiru.icp.uni-stuttgart.de&noUDP&sock=schedd_2406_e4f4>
+...
+001 (114191.002.000) 2026-12-28 23:00:17 Job executing on host: <129.69.120.61:9618?addrs=129.69.120.61-9618&alias=zebu1.icp.uni-stuttgart.de&noUDP&sock=startd_4360_2d02>
+	SlotName: slot8_2@zebu1.icp.uni-stuttgart.de
+	CondorScratchDir = "/var/lib/condor/execute/dir_2140909/scratch"
+	Cpus = 2
+	Disk = 102400
+	GPUs = 0
+	Memory = 5120
+...
+001 (114191.000.000) 2026-12-28 23:00:17 Job executing on host: <129.69.120.61:9618?addrs=129.69.120.61-9618&alias=zebu1.icp.uni-stuttgart.de&noUDP&sock=startd_4360_2d02>
+	SlotName: slot6_2@zebu1.icp.uni-stuttgart.de
+	CondorScratchDir = "/var/lib/condor/execute/dir_2140906/scratch"
+	Cpus = 2
+	Disk = 102400
+	GPUs = 0
+	Memory = 5120
+...
+001 (114191.001.000) 2026-12-28 23:00:17 Job executing on host: <129.69.120.61:9618?addrs=129.69.120.61-9618&alias=zebu1.icp.uni-stuttgart.de&noUDP&sock=startd_4360_2d02>
+	SlotName: slot3_2@zebu1.icp.uni-stuttgart.de
+	CondorScratchDir = "/var/lib/condor/execute/dir_2140907/scratch"
+	Cpus = 2
+	Disk = 102400
+	GPUs = 0
+	Memory = 5120
+...
+001 (114191.003.000) 2026-12-28 23:00:17 Job executing on host: <129.69.120.61:9618?addrs=129.69.120.61-9618&alias=zebu1.icp.uni-stuttgart.de&noUDP&sock=startd_4360_2d02>
+	SlotName: slot5_2@zebu1.icp.uni-stuttgart.de
+	CondorScratchDir = "/var/lib/condor/execute/dir_2140912/scratch"
+	Cpus = 2
+	Disk = 102400
+	GPUs = 0
+	Memory = 5120
+...
+001 (114191.004.000) 2026-12-28 23:00:17 Job executing on host: <129.69.120.61:9618?addrs=129.69.120.61-9618&alias=zebu1.icp.uni-stuttgart.de&noUDP&sock=startd_4360_2d02>
+	SlotName: slot4_3@zebu1.icp.uni-stuttgart.de
+	CondorScratchDir = "/var/lib/condor/execute/dir_2140914/scratch"
+	Cpus = 2
+	Disk = 102400
+	GPUs = 0
+	Memory = 5120
+...
+006 (114191.001.000) 2026-12-28 23:00:26 Image size of job updated: 276584
+	271  -  MemoryUsage of job (MB)
+	276584  -  ResidentSetSize of job (KB)
+...
+006 (114191.000.000) 2026-12-28 23:00:26 Image size of job updated: 287352
+	281  -  MemoryUsage of job (MB)
+	287352  -  ResidentSetSize of job (KB)
+...
+006 (114191.002.000) 2026-12-28 23:00:26 Image size of job updated: 257672
+	252  -  MemoryUsage of job (MB)
+	257672  -  ResidentSetSize of job (KB)
+...
+006 (114191.003.000) 2026-12-28 23:00:26 Image size of job updated: 270404
+	265  -  MemoryUsage of job (MB)
+	270404  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:00:26 Image size of job updated: 271824
+	266  -  MemoryUsage of job (MB)
+	271824  -  ResidentSetSize of job (KB)
+...
+006 (114191.001.000) 2026-12-28 23:05:27 Image size of job updated: 1525220
+	1124  -  MemoryUsage of job (MB)
+	1150952  -  ResidentSetSize of job (KB)
+...
+006 (114191.000.000) 2026-12-28 23:05:27 Image size of job updated: 1771216
+	1624  -  MemoryUsage of job (MB)
+	1661964  -  ResidentSetSize of job (KB)
+...
+006 (114191.002.000) 2026-12-28 23:05:27 Image size of job updated: 1608100
+	1421  -  MemoryUsage of job (MB)
+	1454084  -  ResidentSetSize of job (KB)
+...
+006 (114191.003.000) 2026-12-28 23:05:27 Image size of job updated: 1659724
+	1511  -  MemoryUsage of job (MB)
+	1546748  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:05:27 Image size of job updated: 1924336
+	843  -  MemoryUsage of job (MB)
+	862904  -  ResidentSetSize of job (KB)
+...
+006 (114191.001.000) 2026-12-28 23:10:27 Image size of job updated: 2329072
+	1124  -  MemoryUsage of job (MB)
+	1150952  -  ResidentSetSize of job (KB)
+...
+006 (114191.000.000) 2026-12-28 23:10:27 Image size of job updated: 2050376
+	1985  -  MemoryUsage of job (MB)
+	2032564  -  ResidentSetSize of job (KB)
+...
+006 (114191.002.000) 2026-12-28 23:10:27 Image size of job updated: 1985964
+	1535  -  MemoryUsage of job (MB)
+	1571328  -  ResidentSetSize of job (KB)
+...
+006 (114191.003.000) 2026-12-28 23:10:27 Image size of job updated: 1996492
+	1511  -  MemoryUsage of job (MB)
+	1546748  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:10:27 Image size of job updated: 2173208
+	1186  -  MemoryUsage of job (MB)
+	1214392  -  ResidentSetSize of job (KB)
+...
+006 (114191.001.000) 2026-12-28 23:15:28 Image size of job updated: 2329072
+	1936  -  MemoryUsage of job (MB)
+	1981540  -  ResidentSetSize of job (KB)
+...
+006 (114191.002.000) 2026-12-28 23:15:28 Image size of job updated: 2556036
+	1535  -  MemoryUsage of job (MB)
+	1571328  -  ResidentSetSize of job (KB)
+...
+006 (114191.000.000) 2026-12-28 23:15:28 Image size of job updated: 2317076
+	1985  -  MemoryUsage of job (MB)
+	2032564  -  ResidentSetSize of job (KB)
+...
+006 (114191.003.000) 2026-12-28 23:15:28 Image size of job updated: 2377392
+	1792  -  MemoryUsage of job (MB)
+	1834688  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:15:28 Image size of job updated: 2436564
+	1245  -  MemoryUsage of job (MB)
+	1274704  -  ResidentSetSize of job (KB)
+...
+006 (114191.001.000) 2026-12-28 23:20:28 Image size of job updated: 2329072
+	2075  -  MemoryUsage of job (MB)
+	2123904  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:20:28 Image size of job updated: 2694052
+	1245  -  MemoryUsage of job (MB)
+	1274704  -  ResidentSetSize of job (KB)
+...
+006 (114191.003.000) 2026-12-28 23:25:29 Image size of job updated: 2483868
+	1792  -  MemoryUsage of job (MB)
+	1834688  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:25:29 Image size of job updated: 2694052
+	1356  -  MemoryUsage of job (MB)
+	1388504  -  ResidentSetSize of job (KB)
+...
+006 (114191.002.000) 2026-12-28 23:30:29 Image size of job updated: 2556036
+	2006  -  MemoryUsage of job (MB)
+	2053296  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:30:29 Image size of job updated: 2694052
+	1799  -  MemoryUsage of job (MB)
+	1841452  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:35:30 Image size of job updated: 2694052
+	1843  -  MemoryUsage of job (MB)
+	1887096  -  ResidentSetSize of job (KB)
+...
+006 (114191.000.000) 2026-12-28 23:35:30 Image size of job updated: 2317076
+	2039  -  MemoryUsage of job (MB)
+	2087736  -  ResidentSetSize of job (KB)
+...
+006 (114191.004.000) 2026-12-28 23:40:30 Image size of job updated: 2694052
+	1926  -  MemoryUsage of job (MB)
+	1971364  -  ResidentSetSize of job (KB)
+...
+006 (114191.002.000) 2026-12-28 23:40:31 Image size of job updated: 2556036
+	2260  -  MemoryUsage of job (MB)
+	2313492  -  ResidentSetSize of job (KB)
+...
+006 (114191.001.000) 2026-12-28 23:40:31 Image size of job updated: 2455456
+	2075  -  MemoryUsage of job (MB)
+	2123904  -  ResidentSetSize of job (KB)
+...
+005 (114191.002.000) 2026-12-28 23:41:18 Job terminated.
+	(1) Normal termination (return value 0)
+		Usr 0 01:19:49, Sys 0 00:01:32  -  Run Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Run Local Usage
+		Usr 0 01:19:49, Sys 0 00:01:32  -  Total Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Total Local Usage
+	0  -  Run Bytes Sent By Job
+	0  -  Run Bytes Received By Job
+	0  -  Total Bytes Sent By Job
+	0  -  Total Bytes Received By Job
+	Partitionable Resources :    Usage  Request Allocated 
+	   Cpus                 :     2.00        2         2 
+	   Disk (KB)            : 27500      102400    102400 
+	   GPUs                 :                           0 
+	   Memory (MB)          :  2260        5120      5120 
+	   TimeExecute (s)      :  2461                       
+	   TimeSlotBusy (s)     :  2461                       
+...
+006 (114191.000.000) 2026-12-28 23:45:31 Image size of job updated: 2436236
+	2039  -  MemoryUsage of job (MB)
+	2087736  -  ResidentSetSize of job (KB)
+...
+006 (114191.001.000) 2026-12-28 23:45:31 Image size of job updated: 2474660
+	2417  -  MemoryUsage of job (MB)
+	2474660  -  ResidentSetSize of job (KB)
+...
+005 (114191.004.000) 2026-12-28 23:45:48 Job terminated.
+	(1) Normal termination (return value 0)
+		Usr 0 01:24:25, Sys 0 00:01:36  -  Run Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Run Local Usage
+		Usr 0 01:24:25, Sys 0 00:01:36  -  Total Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Total Local Usage
+	0  -  Run Bytes Sent By Job
+	0  -  Run Bytes Received By Job
+	0  -  Total Bytes Sent By Job
+	0  -  Total Bytes Received By Job
+	Partitionable Resources :    Usage  Request Allocated 
+	   Cpus                 :     1.00        2         2 
+	   Disk (KB)            : 27500      102400    102400 
+	   GPUs                 :                           0 
+	   Memory (MB)          :  1926        5120      5120 
+	   TimeExecute (s)      :  2731                       
+	   TimeSlotBusy (s)     :  2731                       
+...
+006 (114191.001.000) 2026-12-28 23:46:39 Image size of job updated: 2578000
+	2417  -  MemoryUsage of job (MB)
+	2474660  -  ResidentSetSize of job (KB)
+...
+005 (114191.001.000) 2026-12-28 23:46:39 Job terminated.
+	(1) Normal termination (return value 0)
+		Usr 0 01:30:31, Sys 0 00:01:46  -  Run Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Run Local Usage
+		Usr 0 01:30:31, Sys 0 00:01:46  -  Total Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Total Local Usage
+	0  -  Run Bytes Sent By Job
+	0  -  Run Bytes Received By Job
+	0  -  Total Bytes Sent By Job
+	0  -  Total Bytes Received By Job
+	Partitionable Resources :    Usage  Request Allocated 
+	   Cpus                 :     2.00        2         2 
+	   Disk (KB)            : 27500      102400    102400 
+	   GPUs                 :                           0 
+	   Memory (MB)          :  2417        5120      5120 
+	   TimeExecute (s)      :  2782                       
+	   TimeSlotBusy (s)     :  2782                       
+...
+005 (114191.003.000) 2026-12-28 23:47:27 Job terminated.
+	(1) Normal termination (return value 0)
+		Usr 0 01:27:54, Sys 0 00:01:33  -  Run Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Run Local Usage
+		Usr 0 01:27:54, Sys 0 00:01:33  -  Total Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Total Local Usage
+	0  -  Run Bytes Sent By Job
+	0  -  Run Bytes Received By Job
+	0  -  Total Bytes Sent By Job
+	0  -  Total Bytes Received By Job
+	Partitionable Resources :    Usage  Request Allocated 
+	   Cpus                 :     1.00        2         2 
+	   Disk (KB)            : 27500      102400    102400 
+	   GPUs                 :                           0 
+	   Memory (MB)          :  1792        5120      5120 
+	   TimeExecute (s)      :  2829                       
+	   TimeSlotBusy (s)     :  2829                       
+...
+005 (114191.000.000) 2026-12-28 23:52:04 Job terminated.
+	(1) Normal termination (return value 0)
+		Usr 0 01:35:29, Sys 0 00:01:46  -  Run Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Run Local Usage
+		Usr 0 01:35:29, Sys 0 00:01:46  -  Total Remote Usage
+		Usr 0 00:00:00, Sys 0 00:00:00  -  Total Local Usage
+	0  -  Run Bytes Sent By Job
+	0  -  Run Bytes Received By Job
+	0  -  Total Bytes Sent By Job
+	0  -  Total Bytes Received By Job
+	Partitionable Resources :    Usage  Request Allocated 
+	   Cpus                 :     1.00        2         2 
+	   Disk (KB)            : 27500      102400    102400 
+	   GPUs                 :                           0 
+	   Memory (MB)          :  2039        5120      5120 
+	   TimeExecute (s)      :  3107                       
+	   TimeSlotBusy (s)     :  3107                       
+...

@@ -20,6 +20,10 @@ Output:    output/shape_search/parallel_<name>.jsonl, one line per finished run.
            finished runs; if all are finished, only the tables are printed. If a process dies (e.g. out of
            memory), no new runs are started, the running ones are finished and stored, and the search stops
            with an error.
+
+Several jobs:  python cavity_search.py K N    (K = 0, ..., N-1) does only every N-th combination, starting with
+           the K-th, and writes its own file parallel_<name>_part<K>of<N>.jsonl (see cavity_search.sub).
+           python cavity_search.py report     prints the tables of all finished runs of all files, runs nothing.
 """
 
 import os
@@ -28,10 +32,12 @@ for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_name] = "1"             # before the first import of numpy; inherited by the processes
 
 import contextlib
+import glob
 import io
 import itertools
 import json
 import multiprocessing as mp
+import sys
 from multiprocessing.connection import wait
 from time import perf_counter
 
@@ -43,15 +49,17 @@ import numpy as np
 from shape_parameters import BREAKDOWN
 
 # ============================== settings =================================
-workers = 24                    # parallel processes (at most the number of cores; about 1 GB each at M = 4000)
+workers = 2                     # parallel processes (= request_cpus in cavity_search.sub; about 1 GB each at M = 4000)
 
 kernel = "DIV"                  # velocity kernel: "DIAG" or "DIV"
 rule = "fgreedy"                # selection rule: "fgreedy" or "geometric"
 M_max = 4500                    # maximal number of scalar functionals (DIV: 18 per 4 points, 1000 points)
-# Coarse grid (1st run). 2nd run: finer grid around the best triples, same M_max; finished runs are reused.
+# Fine grid (2nd run) around the best triples of the coarse grid, same M_max; finished runs are reused.
+# Coarse grid (1st run): Gaussian u=[4.5, 5.5, 6.5, 8.0], p=[2.5, 5.0, 9.0], t=[2.0, 3.5, 6.0];
+#                        Matern   u=[1.5, 2.2, 3.2, 4.8], p=[1.0, 2.5, 5.0], t=[1.5, 3.0, 6.0].
 search_grid = {
-    "Gaussian": dict(u=[4.5, 5.5, 6.5, 8.0], p=[2.5, 5.0, 9.0], t=[2.0, 3.5, 6.0]),
-    "Matern":   dict(u=[1.5, 2.2, 3.2, 4.8], p=[1.0, 2.5, 5.0], t=[1.5, 3.0, 6.0])}
+    "Gaussian": dict(u=[3.5, 4.0, 4.5, 5.0], p=[1.5, 2.5, 3.5], t=[4.5, 6.0, 8.0]),
+    "Matern":   dict(u=[1.8, 2.2, 2.7, 3.2], p=[0.5, 1.0, 1.5], t=[1.0, 1.5, 2.0])}
 n_best = 10                     # rows of the printed tables
 # =========================================================================
 
@@ -200,23 +208,37 @@ def report(family, entries):
             print(f"     eps_{name} = {value:g} is at the end of its grid: extend the grid there.")
 
 
+def load_all(stem, settings):
+    """Finished runs of the whole search and of all its parts."""
+    entries = {}
+    for path in sorted(glob.glob(glob.escape(stem) + "*.jsonl")):
+        entries.update(load(path, settings))
+    return entries
+
+
 def main():
+    report_only = sys.argv[1:] == ["report"]
+    part, n_parts = (0, 1) if report_only or len(sys.argv) == 1 else map(int, sys.argv[1:])
+    if not 0 <= part < n_parts:
+        raise ValueError(f"part {part} of {n_parts}: need 0 <= K < N")
     settings = json.loads(json.dumps(search_settings()))
     problem = cm.RegularizedCavity(experiment.nu, experiment.ramp_time, experiment.T, experiment.reference_dir)
     if not problem.has_reference:
         raise FileNotFoundError(f"No reference {problem.reference}; write it with fem/cavity.py.")
     name = (f"parallel_{problem.prefix}{kernel}_{rule}_Re{1 / problem.nu:g}_T{experiment.T:g}"
-            f"_n{experiment.n_space}x{experiment.n_time}_M{M_max}.jsonl")
-    path = os.path.join(_HERE, "output", "shape_search", name)
+            f"_n{experiment.n_space}x{experiment.n_time}_M{M_max}")
+    stem = os.path.join(_HERE, "output", "shape_search", name)
+    path = stem + (f"_part{part}of{n_parts}" if n_parts > 1 else "") + ".jsonl"
     os.makedirs(os.path.dirname(path), exist_ok=True)
 
     combinations = [(family, eps) for family, g in search_grid.items()
                     for eps in itertools.product(*([float(v) for v in g[f]] for f in "upt"))]
-    done = load(path, settings)
-    tasks = [(family, eps, settings) for family, eps in combinations if (family, eps) not in done]
-    print(f"{len(combinations)} combinations, {len(combinations) - len(tasks)} already finished, "
-          f"{workers} processes\n{path}", flush=True)
-    if tasks:
+    done = load_all(stem, settings)
+    own = combinations[part::n_parts]
+    tasks = [(family, eps, settings) for family, eps in own if (family, eps) not in done]
+    print(f"part {part} of {n_parts}: {len(own)} of {len(combinations)} combinations, "
+          f"{len(own) - len(tasks)} already finished, {workers} processes\n{path}", flush=True)
+    if tasks and not report_only:
         start = perf_counter()
         with open(path, "a", encoding="utf-8") as fh:
             fh.write("\n")                              # ends a line cut off by an earlier stop
@@ -227,8 +249,14 @@ def main():
                 error = "   -   " if e["err_u"] is None else f"{e['err_u']:.2e}"
                 print(f"[{i}/{len(tasks)}, {(perf_counter() - start) / 60:.0f} min] {e['family']} {e['eps']}: "
                       f"{e['termination']}, M = {e['M']}, Err_u = {error}, {e['time']:.0f} s", flush=True)
+    done = load_all(stem, settings)
+    missing = sum(c not in done for c in combinations)
+    if missing:
+        print(f"\n{missing} of {len(combinations)} combinations are not finished yet.")
+        if not report_only:
+            return
     for family in search_grid:
-        report(family, [done[c] for c in combinations if c[0] == family])
+        report(family, [done[c] for c in combinations if c[0] == family and c in done])
 
 
 if __name__ == "__main__":
