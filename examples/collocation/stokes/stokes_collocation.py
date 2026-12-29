@@ -85,10 +85,7 @@ def run():
     figs = {}
     if result.ok:
         ps.apply()
-        label = cm.kernel_label(family, kernel, 2, dict(u=eps_u, p=eps_p))
-        figs["fields"] = cp.plot_fields_2d(result, problem,
-                                           rf"Stokes vortex $\gamma = {gamma:g}$, {label}, ${n} \times {n}$ grid",
-                                           n_plot)
+        figs["fields"] = cp.plot_fields_2d(result, problem, ps.setting("Stokes vortex", family, kernel), n_plot)
     save_as = (os.path.join(output_dir, f"gamma{gamma:g}_{kernel}_{family}_eu{eps_u:g}_ep{eps_p:g}_n{n}")
                if save_figures else None)
     cp.finish(figs, save_as)

@@ -96,7 +96,7 @@ if __name__ == "__main__":
     name = (f"{problem.prefix}{kernel}_{family}_Re{1 / problem.nu:g}_T{T:g}_"
             + "_".join(f"{r}_eu{eps[r][0]:g}_ep{eps[r][1]:g}_et{eps[r][2]:g}" for r in rules) + f"_M{M_max}")
     save_as = os.path.join(_HERE, "output", "experiments", name)
-    title = f"Regularized cavity, Re = {1 / problem.nu:g}, {driver.KERNEL_LABEL[kernel]}, {family}"
+    title = ps.setting(f"Cavity, Re = {1 / problem.nu:g}", family, kernel)
     if save_video:
         for rule, result in runs.items():
             print("saved:", cm.write_video(f"{save_as}_{rule}", result, problem, title))

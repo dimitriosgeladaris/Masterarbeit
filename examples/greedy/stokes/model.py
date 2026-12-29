@@ -36,14 +36,9 @@ from stokes_greedy import StokesGreedyProblem
 
 VELOCITY_KERNELS = {"DIAG": "diagonal", "DIFF": "divfree_diff", "DIV": "divfree"}
 MATERN_BY_TAU = {3.5: K.MaternProfile, 4.5: DK.DifferentialMaternProfile}    # tau = d/2 + Bessel order
-RULE_LABEL = {"fgreedy": "f-greedy", "geometric": "geometric greedy"}
-RULE_STYLE = {"fgreedy": "-", "geometric": "--"}
+RULE_LABEL = {"fgreedy": "f-greedy", "geometric": "geometric greedy"}       # console; plots: ps.RULE_NAME
 CONDITION_LABEL = {"L": "momentum", "D": "divergence", "B": "boundary"}
-CONDITION_COLOR = {"L": ps.POINTS["interior"]["color"], "D": ps.POINTS["other"]["color"],
-                   "B": ps.POINTS["boundary"]["color"]}                       # as the selected points
-# Plot names of the velocity kernels (thesis notation).
-KERNEL_LABEL = {"DIAG": r"$W = \varphi I_d$", "DIFF": r"$W = \Phi_{\mathrm{diff}}$",
-                "DIV": r"$W = \Phi_{\mathrm{div}}$"}
+CONDITION_KIND = {"L": "interior", "D": "other", "B": "boundary"}            # plot_style.POINTS
 KERNEL_COLOR = {"DIAG": ps.COLORS[0], "DIFF": ps.COLORS[1], "DIV": ps.COLORS[2]}
 FAMILY_STYLE = {"Gaussian": "-", "Matern": "--"}
 
@@ -206,7 +201,7 @@ def evaluate(runs, problem, title, n_plot=121, save_as=None):
     figs = {"convergence": plot_convergence(runs, title),
             "selection": plot_selection(runs, title)}
     for rule, res in runs.items():
-        figs[f"fields_{rule}"] = plot_fields(res, problem, f"{title}, {RULE_LABEL[rule]}", n_plot)
+        figs[f"fields_{rule}"] = plot_fields(res, problem, rule, title, n_plot)
     if save_as:
         for name, fig in figs.items():
             print("saved:", ps.save(fig, f"{save_as}_{name}"))
@@ -222,23 +217,16 @@ def _curve(res, key):
 
 
 def plot_convergence(runs, title):
-    """Training residual Res, test errors Err_u / Err_p and max |div s_u| versus M, per rule."""
-    fig, axes = plt.subplots(1, 3, figsize=ps.FIGSIZE["triple"])
-    for rule, res in runs.items():
-        ls, lab = RULE_STYLE[rule], RULE_LABEL[rule]
-        axes[0].loglog(*_curve(res, "res_all"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Res}}$, {lab}")
-        axes[1].loglog(*_curve(res, "err_u"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Err}}_u$, {lab}")
-        axes[1].loglog(*_curve(res, "err_p"), color=ps.COLORS[1], ls=ls, label=rf"$\mathrm{{Err}}_p$, {lab}")
-        axes[2].loglog(*_curve(res, "div_max"), color=ps.COLORS[2], ls=ls, label=lab)
-    for ax, t, yl in zip(axes, ("Training residual", "Test errors", r"Divergence of $s_u$ on the test mesh"),
-                         ("residual", "relative error", r"$\max|\nabla\cdot s_u|$")):
-        ax.set_title(t)
-        ax.set_xlabel("$M$")
-        ax.set_ylabel(yl)
-        ps.grid(ax)
-        ps.legend(ax, fontsize=8)
-    fig.suptitle(title)
-    fig.tight_layout()
+    """Training residual Res, test errors Err_u, Err_p and Err_div = max |div s_u| versus M_k; line
+    style = selection rule."""
+    fig, axes = plt.subplots(2, 2, figsize=ps.FIGSIZE["2x2"], layout="constrained")
+    panels = (("res_all", "Training residual", ps.SYMBOL["res"], ps.COLORS[0]),
+              ("err_u", "Velocity error", ps.SYMBOL["err_u"], ps.COLORS[0]),
+              ("err_p", "Pressure error", ps.SYMBOL["err_p"], ps.COLORS[1]),
+              ("div_max", "Divergence error", ps.SYMBOL["err_div"], ps.COLORS[2]))
+    for ax, (key, name, symbol, color) in zip(axes.ravel(), panels):
+        ps.rule_panel(ax, {rule: _curve(res, key) for rule, res in runs.items()}, name, symbol, color)
+    ps.suptitle(fig, "Greedy convergence", title)
     return fig
 
 
@@ -255,11 +243,25 @@ def cumulative_selection(res):
     return k, counts
 
 
-def _selection_axes(ax, res, ls="-", suffix=""):
+def _condition_style(cond, rule):
+    """Label and style of the curve of one condition; rule: if several rules share the panel."""
+    kind = CONDITION_KIND[cond]
+    if rule is None:
+        return dict(label=CONDITION_LABEL[cond], **ps.condition_curve(kind))
+    return dict(label=f"{CONDITION_LABEL[cond]}, {ps.RULE_NAME[rule]}", **ps.rule_condition_curve(kind, rule))
+
+
+def _selection_axes(ax, res, rule=None):
     k, counts = cumulative_selection(res)
     for cond, n in counts.items():
-        ax.plot(k, n, color=CONDITION_COLOR[cond], ls=ls, linewidth=1.5,
-                label=f"{CONDITION_LABEL[cond]}{suffix}")
+        ax.plot(k, n, **_condition_style(cond, rule))
+
+
+def _residual_axes(ax, res, rule=None):
+    k, R = condition_residuals(res)
+    for cond, r in R.items():
+        ok = (k > 0) & (r > 0)                           # k = 0 and R_L(s_0) = 0: not on log axes
+        ax.loglog(k[ok], r[ok], **_condition_style(cond, rule))
 
 
 def condition_residuals(res):
@@ -270,95 +272,79 @@ def condition_residuals(res):
 
 
 def plot_selection(runs, title):
-    """Per rule (columns): cumulative functional selection over the iterations, as in
-    greedy_Forschungsarbeit (top: number of selected scalar functionals per condition, their sum is
-    M), and the maximal residual per condition on its candidate grid (bottom). The cyclic greedy
-    fixes the order of the conditions, so the top row deviates from the cycle ratio only where an
-    entry is skipped (residual <= eps_G); the bottom row shows which condition limits s_k."""
-    fig, axes = plt.subplots(2, len(runs), figsize=(7 * len(runs), 9), squeeze=False)
-    for j, (rule, res) in enumerate(runs.items()):
-        ax = axes[0, j]
-        _selection_axes(ax, res)
-        ax.set_title(f"{RULE_LABEL[rule]}: {res.termination} at $M = {res.M}$")
-        ax.set_ylabel("number of selected functionals")
-        ax = axes[1, j]
-        k, R = condition_residuals(res)
-        for cond, r in R.items():
-            ok = (k > 0) & (r > 0)                       # k = 0 and R_L(s_0) = 0: not on log axes
-            ax.loglog(k[ok], r[ok], color=CONDITION_COLOR[cond], label=CONDITION_LABEL[cond])
-        ax.set_title(f"{RULE_LABEL[rule]}: maximal residual per condition")
-        ax.set_ylabel(r"$\max_{x \in \Omega_{G,A}} R_A[s_k](x)$")
-        for ax in axes[:, j]:
-            ax.set_xlabel("iteration $k$")
-            ps.grid(ax)
-            ps.legend(ax)
-    fig.suptitle(f"Functional selection, {title}")
-    fig.tight_layout()
+    """Cumulative functional selection over the greedy steps (left: number of selected scalar
+    functionals per condition, their sum is M_k) and the residual Res_A(s_k) per condition on its
+    candidate grid (right), all rules in the same panels: marker and hue = condition, line style and
+    shade = selection rule. The cyclic greedy fixes the order of the conditions, so the
+    left panel deviates from the cycle ratio only where an entry is skipped (residual <= eps_G); the
+    right panel shows which condition limits s_k."""
+    fig, axes = plt.subplots(1, 2, figsize=(ps.WIDTH, 3.9), layout="constrained")
+    several = len(runs) > 1
+    for rule, res in runs.items():
+        _selection_axes(axes[0], res, rule if several else None)
+        _residual_axes(axes[1], res, rule if several else None)
+    for ax, name, ylabel in zip(axes, ("Selected functionals", "Residual per condition"),
+                                (ps.LABEL["functionals"], ps.SYMBOL["res_cond"])):
+        ax.set(title=name, xlabel=ps.LABEL["k"], ylabel=ylabel)
+        ps.grid(ax)
+    handles, names = axes[0].get_legend_handles_labels()
+    ps.legend(fig, handles=handles, labels=names, loc="outside lower center",
+              ncol=len(runs) if several else len(names))
+    ps.suptitle(fig, "Functional selection", title)
     return fig
 
 
 # ----------------------------- kernel comparison ---------------------------
-def run_label(family, kernel, eps_u, eps_p):
-    tau = ""
-    if family == "Matern":
-        tau = rf" $\tau = {matern_orders(kernel)[0]:g}$"
-    return rf"{KERNEL_LABEL[kernel]}, {family}{tau} ($\varepsilon_u = {eps_u:g}$, $\varepsilon_p = {eps_p:g}$)"
-
-
-def plot_kernel_comparison(results, rule, labels):
-    """Training residual, Err_u, Err_p and max |div s_u| versus M for every (family, kernel) of one
-    rule: color = velocity kernel, line style = generator family."""
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9))
-    panels = (("res_all", "Training residual", r"$\mathrm{Res}$"),
-              ("err_u", "Velocity test error", r"$\mathrm{Err}_u$"),
-              ("err_p", "Pressure test error", r"$\mathrm{Err}_p$"),
-              ("div_max", r"Divergence of $s_u$ on the test mesh", r"$\max|\nabla\cdot s_u|$"))
-    for ax, (key, t, yl) in zip(axes.ravel(), panels):
+def plot_kernel_comparison(results, rule, title):
+    """Training residual, Err_u, Err_p and Err_div = max |div s_u| versus M_k for every (family,
+    kernel) of one rule: color and marker = velocity kernel, line style = generator family.
+    title: name of the problem."""
+    fig, axes = plt.subplots(2, 2, figsize=(ps.WIDTH, 6.0), layout="constrained")
+    panels = (("res_all", "Training residual", ps.SYMBOL["res"]), ("err_u", "Velocity error", ps.SYMBOL["err_u"]),
+              ("err_p", "Pressure error", ps.SYMBOL["err_p"]),
+              ("div_max", "Divergence error", ps.SYMBOL["err_div"]))
+    for ax, (key, name, symbol) in zip(axes.ravel(), panels):
         for (family, kernel, r), res in results.items():
             if r == rule:
                 ax.loglog(*_curve(res, key), color=KERNEL_COLOR[kernel], ls=FAMILY_STYLE[family],
-                            label=labels[family, kernel])
-        ax.set_title(t)
-        ax.set_xlabel("$M$")
-        ax.set_ylabel(yl)
+                          marker=ps.KERNEL_MARKER[kernel], markersize=4, markevery=0.12,
+                          label=f"{ps.KERNEL_NAME[kernel]}, {ps.FAMILY_NAME[family]}")
+        ax.set_title(name)
+        ax.set_xlabel(ps.LABEL["M"])
+        ax.set_ylabel(symbol)
         ps.grid(ax)
     handles, names = axes[0, 0].get_legend_handles_labels()
-    ps.legend(fig, handles=handles, labels=names, loc="lower center", ncol=3, fontsize=9)
-    fig.suptitle(f"Kernel comparison, {RULE_LABEL[rule]}")
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    ps.legend(fig, handles=handles, labels=names, loc="outside lower center", ncol=3)
+    kernels = ", ".join(ps.KERNEL_NAME[k] for k in dict.fromkeys(key[1] for key in results))
+    ps.suptitle(fig, f"Kernel comparison ({ps.RULE_NAME[rule]})", f"{title}, {kernels}")
     return fig
 
 
-def plot_selection_comparison(results, families, kernels, rules):
+def plot_selection_comparison(results, families, kernels, rules, title):
     """Functional selection for all runs: per generator family two rows (cumulative number of
-    selected functionals per condition; maximal residual per condition), columns = velocity
-    kernel, line style = selection rule."""
-    fig, axes = plt.subplots(2 * len(families), len(kernels),
-                             figsize=(5.5 * len(kernels), 4.2 * 2 * len(families)), squeeze=False)
+    selected functionals per condition; residual Res_A(s_k) per condition), columns = velocity
+    kernel; marker and hue = condition, line style and shade = selection rule. title: name of the problem."""
+    fig, axes = plt.subplots(2 * len(families), len(kernels), figsize=(ps.WIDTH, 2.4 * 2 * len(families)),
+                             squeeze=False, layout="constrained")
     for i, family in enumerate(families):
         for j, kernel in enumerate(kernels):
             top, bottom = axes[2 * i, j], axes[2 * i + 1, j]
             for rule in rules:
                 res = results.get((family, kernel, rule))
-                if res is None:
-                    continue
-                _selection_axes(top, res, RULE_STYLE[rule], f", {RULE_LABEL[rule]}")
-                k, R = condition_residuals(res)
-                for cond, r in R.items():
-                    ok = (k > 0) & (r > 0)                   # k = 0 and R_L(s_0) = 0: not on log axes
-                    bottom.loglog(k[ok], r[ok], color=CONDITION_COLOR[cond], ls=RULE_STYLE[rule],
-                                    label=f"{CONDITION_LABEL[cond]}, {RULE_LABEL[rule]}")
-            top.set_title(f"{KERNEL_LABEL[kernel]}, {family}: selected functionals")
-            bottom.set_title(f"{KERNEL_LABEL[kernel]}, {family}: maximal residual per condition")
+                if res is not None:
+                    _selection_axes(top, res, rule)
+                    _residual_axes(bottom, res, rule)
+            top.set_title(f"{ps.KERNEL_NAME[kernel]}, {ps.FAMILY_NAME[family]}")
             if j == 0:
-                top.set_ylabel("number of selected functionals")
-                bottom.set_ylabel(r"$\max_{x \in \Omega_{G,A}} R_A[s_k](x)$")
+                top.set_ylabel(ps.LABEL["functionals"])
+                bottom.set_ylabel(ps.SYMBOL["res_cond"])
             for ax in (top, bottom):
-                ax.set_xlabel("iteration $k$")
+                ax.set_xlabel(ps.LABEL["k"])
                 ps.grid(ax)
-                ps.legend(ax, fontsize=7)
-    fig.suptitle("Functional selection")
-    fig.tight_layout(rect=(0, 0, 1, 0.98))
+    # One legend for all panels (the kernels have different conditions).
+    entries = {name: h for ax in axes.ravel() for h, name in zip(*ax.get_legend_handles_labels())}
+    ps.legend(fig, handles=list(entries.values()), labels=list(entries), loc="outside lower center", ncol=3)
+    ps.suptitle(fig, "Functional selection", title + ", " + ", ".join(ps.KERNEL_NAME[k] for k in kernels))
     return fig
 
 
@@ -375,15 +361,9 @@ def summary_table(results, shape_parameters):
 
 
 # ----------------------------- fields -------------------------------------
-def _log_field(ax, x, F, label, title):
-    pos = F[F > 0]
-    norm = ps.error_norm(max(np.percentile(pos, 1), pos.max() * 1e-12), pos.max()) if pos.size else None
-    ps.field(ax, x, x, np.maximum(F, norm.vmin) if norm else F, label, cmap=ps.ERROR_CMAP, norm=norm, title=title)
-
-
-def plot_fields(res, problem, title, n_plot):
-    """Final approximation: speed, pressure, |div s_u| (top); velocity and pressure errors and the
-    selected points (bottom)."""
+def plot_fields(res, problem, rule, title, n_plot):
+    """Final approximation: speed with streamlines and pressure (top), velocity and pressure errors
+    (middle), |div s_u| and the selected points (bottom)."""
     approx = res.approximation
     x = np.linspace(0, 1, n_plot)
     X = np.column_stack([g.ravel() for g in np.meshgrid(x, x)])                # [iy, ix] order
@@ -392,29 +372,19 @@ def plot_fields(res, problem, title, n_plot):
     P = P - P.mean()
     U_true = problem.u_exact(X).reshape(n_plot, n_plot, 2)
     P_true = problem.p_exact(X).reshape(n_plot, n_plot)
-    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
-    ps.field(axes[0, 0], x, x, np.linalg.norm(U, axis=-1), r"$|s_u(x)|$", title=r"Speed $|s_u|$ and streamlines")
-    axes[0, 0].streamplot(x, x, U[..., 0], U[..., 1], color="white", linewidth=0.6, density=1.0)
-    ps.field(axes[0, 1], x, x, P, r"$s^0_p(x)$", title=r"Pressure $s^0_p$ (mean removed)")
-    _log_field(axes[0, 2], x, np.abs(D), r"$|\nabla\cdot s_u(x)|$",
-               rf"Divergence $|\nabla\cdot s_u|$ (max {np.abs(D).max():.1e})")
-    _log_field(axes[1, 0], x, np.linalg.norm(U - U_true, axis=-1), r"$|s_u - u^*|$", "Velocity error")
-    _log_field(axes[1, 1], x, np.abs(P - (P_true - P_true.mean())), r"$|s^0_p - p^{*,0}|$", "Pressure error")
-    pts = lambda name: approx.group(name).points if approx.group(name) is not None else np.zeros((0, 2))
-    axes[1, 2].set_title("Selected points")
-    for ax in axes.ravel():
-        edge = None if ax is axes[1, 2] else "white"
-        ps.points(ax, pts("L"), "interior", rf"momentum points ({len(pts('L'))})", size=22, edge=edge)
-        ps.points(ax, pts("B"), "boundary", rf"boundary points ({len(pts('B'))})", size=14, edge=edge)
-        if len(pts("D")):
-            ps.points(ax, pts("D"), "other", rf"divergence points ({len(pts('D'))})", size=8)   # on top of L
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
-        ax.set_aspect("equal")
-        ax.set_xlabel(r"$x_1$")
-        ax.set_ylabel(r"$x_2$")
-    ps.grid(axes[1, 2])
-    ps.legend(axes[1, 2], loc="upper left", bbox_to_anchor=(1.02, 1.0))
-    fig.suptitle(f"{title}: {res.termination} at $M = {res.M}$")
-    fig.tight_layout()
+    fig, axes = plt.subplots(3, 2, figsize=ps.FIGSIZE["fields"], layout="constrained")
+    axes = axes.ravel()
+    ps.flow_fields(axes, x, U, P, D, U_true, P_true - P_true.mean())
+    ax = axes[5]
+    for cond, size in (("L", 9), ("B", 9), ("D", 6)):                          # D on top of L
+        group = approx.group(cond)
+        if group is not None and len(group.points):
+            ps.points(ax, group.points, CONDITION_KIND[cond], f"{CONDITION_LABEL[cond]} ({len(group.points)})",
+                      size=size)
+    ax.set_title("Selected points")
+    ps.grid(ax)
+    ps.points_legend(ax)
+    for ax in axes:
+        ps.spatial_axes(ax, dict(x_min=0, x_max=1, y_min=0, y_max=1))
+    ps.suptitle(fig, f"Approximation ({ps.RULE_NAME[rule]}, $M = {res.M}$)", title)
     return fig

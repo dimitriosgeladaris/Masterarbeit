@@ -26,6 +26,7 @@ import _paths  # noqa: F401  (examples/common and src on sys.path)
 import os
 
 import model
+import plot_style as ps
 from flow_problems import StokesVortex
 
 # ============================== settings =================================
@@ -175,7 +176,4 @@ if __name__ == "__main__":
         name = (f"gamma{gamma:g}_{kernel}_{family}_"
                 + "_".join(f"{r}_eu{eps[r][0]:g}_ep{eps[r][1]:g}" for r in rules) + f"_M{M_max}")
         save_as = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "experiments", name)
-    tau_tex = rf" $\tau = {tau_u:g}$" if family == "Matern" else ""
-    title = rf"$\gamma = {gamma:g}$, {model.KERNEL_LABEL[kernel]}, {family}{tau_tex}: " + ", ".join(
-        rf"{model.RULE_LABEL[r]} ($\varepsilon_u = {eps[r][0]:g}$, $\varepsilon_p = {eps[r][1]:g}$)" for r in rules)
-    model.evaluate(runs, problem, title, n_plot, save_as)
+    model.evaluate(runs, problem, ps.setting("Stokes vortex", family, kernel), n_plot, save_as)

@@ -35,12 +35,10 @@ from greedy import CyclicGreedy, ExpansionColumns, ZeroApproximation, evaluate_c
 from navier_stokes_greedy import NavierStokesGreedyProblem
 
 
-RULE_LABEL = {"fgreedy": "f-greedy", "geometric": "geometric greedy"}
-RULE_STYLE = {"fgreedy": "-", "geometric": "--"}
+RULE_LABEL = {"fgreedy": "f-greedy", "geometric": "geometric greedy"}       # console; plots: ps.RULE_NAME
 RULE_COLOR = {"fgreedy": ps.COLORS[0], "geometric": ps.COLORS[1]}
 CONDITION_LABEL = {"Lt": "momentum", "B": "boundary", "B0": "initial"}
 CONDITION_KIND = {"Lt": "interior", "B": "boundary", "B0": "initial"}       # plot_style.POINTS
-CONDITION_COLOR = {c: ps.POINTS[kind]["color"] for c, kind in CONDITION_KIND.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -226,27 +224,28 @@ def _curve(res, key):
 
 
 def plot_convergence(runs, title):
-    """Training residual Res, test errors (relative Err_u; absolute RMS and max error, the L2 and
-    Linf errors of Chen et al.) and the Gauss--Newton iterations per step versus M, per rule."""
-    fig, axes = plt.subplots(1, 3, figsize=ps.FIGSIZE["triple"])
+    """Training residual Res, relative test error Err_u, absolute RMS and maximum error (the L2 and Linf
+    errors of Chen et al.) and the Gauss--Newton iterations per greedy step versus M_k; line style =
+    selection rule (and, for the absolute errors, the error)."""
+    fig, axes = plt.subplots(2, 2, figsize=ps.FIGSIZE["2x2"], layout="constrained")
+    axes = axes.ravel()
+    ps.rule_panel(axes[0], {rule: _curve(res, "res_all") for rule, res in runs.items()},
+                  "Training residual", ps.SYMBOL["res"], ps.COLORS[0], xscale="linear")
+    ps.rule_panel(axes[1], {rule: _curve(res, "err_u") for rule, res in runs.items()},
+                  "Relative error", ps.SYMBOL["err_u"], ps.COLORS[0], xscale="linear")
+    ax = axes[2]
     for rule, res in runs.items():
-        ls, lab = RULE_STYLE[rule], RULE_LABEL[rule]
-        axes[0].semilogy(*_curve(res, "res_all"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Res}}$, {lab}")
-        axes[1].semilogy(*_curve(res, "err_u"), color=ps.COLORS[0], ls=ls, label=rf"$\mathrm{{Err}}_u$, {lab}")
-        axes[1].semilogy(*_curve(res, "err_rms"), color=ps.COLORS[1], ls=ls,
-                         label=rf"$\|s_u - u^*\|_{{\mathrm{{test}}}}$ (RMS), {lab}")
-        axes[1].semilogy(*_curve(res, "err_max"), color=ps.COLORS[2], ls=ls,
-                         label=rf"$\max|s_u - u^*|$, {lab}")
-        axes[2].plot(res.history("M"), gn_iterations(res), color=ps.COLORS[3], ls=ls, label=lab)
-    for ax, t, yl in zip(axes, ("Training residual", "Test errors", "Gauss--Newton iterations per step"),
-                         ("residual", "error", "iterations")):
-        ax.set_title(t)
-        ax.set_xlabel("$M$")
-        ax.set_ylabel(yl)
-        ps.grid(ax)
-        ps.legend(ax, fontsize=8)
-    fig.suptitle(title)
-    fig.tight_layout()
+        ax.semilogy(*_curve(res, "err_rms"), color=ps.COLORS[1], ls=ps.RULE_STYLE[rule],
+                    label=rf"$\|s_u - u^*\|_{{\mathrm{{test}}}}$, {ps.RULE_NAME[rule]}")
+        ax.semilogy(*_curve(res, "err_max"), color=ps.COLORS[2], ls=ps.RULE_STYLE_2[rule],
+                    label=rf"$\max|s_u - u^*|$, {ps.RULE_NAME[rule]}")
+    ax.set(title="Absolute errors", xlabel=ps.LABEL["M"], ylabel="absolute error")
+    ps.grid(ax)
+    ps.legend(ax, fontsize=7)
+    steps = {rule: (res.history("M"), gn_iterations(res)) for rule, res in runs.items()}
+    ps.rule_panel(axes[3], steps, "Gauss–Newton iterations per greedy step", "number of iterations",
+                  ps.COLORS[3], xscale="linear", yscale="linear")
+    ps.suptitle(fig, "Greedy convergence", title)
     return fig
 
 
@@ -272,30 +271,30 @@ def condition_residuals(res):
 
 
 def plot_selection(runs, title):
-    """Per rule (columns): cumulative functional selection over the iterations (top: number of
-    selected scalar functionals per condition, their sum is M) and the maximal residual per
+    """Per rule (columns): cumulative functional selection over the greedy steps (top: number of
+    selected scalar functionals per condition, their sum is M_k) and the residual Res_A(s_k) per
     condition on its candidate grid (bottom)."""
-    fig, axes = plt.subplots(2, len(runs), figsize=(7 * len(runs), 9), squeeze=False)
+    n = len(runs)
+    fig, axes = plt.subplots(2, n, figsize=ps.FIGSIZE["2x2"] if n > 1 else (4.2, 5.6), squeeze=False,
+                             layout="constrained")
     for j, (rule, res) in enumerate(runs.items()):
-        ax = axes[0, j]
         k, counts = cumulative_selection(res)
-        for cond, n in counts.items():
-            ax.plot(k, n, color=CONDITION_COLOR[cond], linewidth=1.5, label=CONDITION_LABEL[cond])
-        ax.set_title(f"{RULE_LABEL[rule]}: {res.termination} at $M = {res.M}$")
-        ax.set_ylabel("number of selected functionals")
-        ax = axes[1, j]
+        for cond, number in counts.items():
+            axes[0, j].plot(k, number, label=CONDITION_LABEL[cond], **ps.condition_curve(CONDITION_KIND[cond]))
         k, R = condition_residuals(res)
         for cond, r in R.items():
             ok = r > 0                                   # R_Lt(s_0) = 0 for f = 0
-            ax.semilogy(k[ok], r[ok], color=CONDITION_COLOR[cond], label=CONDITION_LABEL[cond])
-        ax.set_title(f"{RULE_LABEL[rule]}: maximal residual per condition")
-        ax.set_ylabel(r"$\max_{(t,x) \in \Omega_{G,A}} R_A[s_k](t,x)$")
+            axes[1, j].semilogy(k[ok], r[ok], label=CONDITION_LABEL[cond],
+                                **ps.condition_curve(CONDITION_KIND[cond]))
+        axes[0, j].set_title(f"Selected functionals, {ps.RULE_NAME[rule]}")
+        axes[1, j].set_title(f"Residual per condition, {ps.RULE_NAME[rule]}")
         for ax in axes[:, j]:
-            ax.set_xlabel("iteration $k$")
+            ax.set_xlabel(ps.LABEL["k"])
             ps.grid(ax)
             ps.legend(ax)
-    fig.suptitle(f"Functional selection, {title}")
-    fig.tight_layout()
+    axes[0, 0].set_ylabel(ps.LABEL["functionals"])
+    axes[1, 0].set_ylabel(ps.SYMBOL["res_cond"])
+    ps.suptitle(fig, "Functional selection", title)
     return fig
 
 
@@ -326,46 +325,38 @@ def plot_fields(runs, problem, nu, title, n_plot_x, n_plot_t, slice_times):
     U_ref = problem.reference(t, x, nu)                                   # [it, ix]
     U = {rule: _prediction(res.approximation, X).reshape(U_ref.shape) for rule, res in runs.items()}
     E = {rule: np.abs(u - U_ref) for rule, u in U.items()}
-    pos = np.concatenate([e[e > 0] for e in E.values()])
-    norm = ps.error_norm(max(np.percentile(pos, 1), pos.max() * 1e-12), pos.max()) if pos.size else None
+    norm = ps.log_norm(*E.values())
 
-    n_cols = max(2, len(slice_times))
-    fig, axes = plt.subplots(len(runs) + 1, n_cols, figsize=(6 * n_cols, 4.6 * (len(runs) + 1)), squeeze=False)
+    # Two field panels per rule, below one panel per time slice.
+    n = len(runs)
+    fig = plt.figure(figsize=(ps.WIDTH, 3.0 * n + 2.5), layout="constrained")
+    top, bottom = fig.subfigures(2, 1, height_ratios=[3.0 * n, 2.5])
+    panels = top.subplots(n, 2, squeeze=False)
+    slices = np.atleast_1d(bottom.subplots(1, len(slice_times)))
     for i, (rule, res) in enumerate(runs.items()):
-        ax = axes[i, 0]
-        ps.field(ax, x, t, U[rule], r"$s_u(t,x)$",
-                 title=f"{RULE_LABEL[rule]}: prediction and selected points, $M = {res.M}$")
+        ax, ax_err = panels[i]
+        ps.field(ax, x, t, U[rule], r"$s_u(t,x)$", title=f"Approximation, {ps.RULE_NAME[rule]}")
         for cond in ("Lt", "B", "B0"):
             P = _selected_points(res.approximation, cond)
             if len(P):
                 ps.points(ax, P[:, ::-1], CONDITION_KIND[cond], f"{CONDITION_LABEL[cond]} ({len(P)})",
-                          size=8, edge="white")
-        ps.legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=3, fontsize=8)
-        ax = axes[i, 1]
-        ps.field(ax, x, t, np.maximum(E[rule], norm.vmin) if norm else E[rule], r"$|s_u - u^*|$",
-                 cmap=ps.ERROR_CMAP, norm=norm, title=f"{RULE_LABEL[rule]}: absolute error")
-        for ax in axes[i, :2]:
-            ax.set_xlabel("$x$")
-            ax.set_ylabel("$t$")
-        for ax in axes[i, 2:]:
-            ax.axis("off")
-    for ax, ts in zip(axes[-1], slice_times):
+                          size=4, edge="white")
+        ps.points_legend(ax, markerscale=2)
+        ps.log_field(ax_err, x, t, E[rule], r"$|s_u - u^*|$", f"Absolute error, {ps.RULE_NAME[rule]}", norm)
+        for a in (ax, ax_err):
+            a.set_xlabel("$x$")
+            a.set_ylabel("$t$")
+    for ax, ts in zip(slices, slice_times):
         it = int(np.argmin(np.abs(t - ts)))
         for rule, u in U.items():
-            ax.plot(x, u[it], color=RULE_COLOR[rule], ls=RULE_STYLE[rule], label=RULE_LABEL[rule])
-        ax.plot(x, U_ref[it], ":", color="black", linewidth=1.0, label="reference (Cole--Hopf)")
-        ax.set_title(f"Solution at $t = {t[it]:.3f}$")
+            ax.plot(x, u[it], color=RULE_COLOR[rule], ls=ps.RULE_STYLE[rule], label=ps.RULE_NAME[rule])
+        ax.plot(x, U_ref[it], ":", color="black", label="reference $u^*$")
+        ax.set_title(f"$t = {t[it]:.3g}$")
         ax.set_xlabel("$x$")
-        ax.set_ylabel("$u(t,x)$")
         ps.grid(ax)
-        ps.legend(ax, fontsize=8)
-    for ax in axes[-1, len(slice_times):]:
-        ax.axis("off")
-    fig.suptitle(title)
-    fig.tight_layout()
+    slices[0].set_ylabel("$u(t,x)$")
+    # One legend for all time slices, below the figure.
+    handles, names = slices[0].get_legend_handles_labels()
+    ps.legend(bottom, handles=handles, labels=names, loc="outside lower center", ncol=3)
+    ps.suptitle(fig, "Greedy approximation", title)
     return fig
-
-
-def run_label(family, eps_u, eps_t):
-    tau = r" $\tau = 3$" if family == "Matern" else ""
-    return rf"{family}{tau} ($\varepsilon_u = {eps_u:g}$, $\varepsilon_t = {eps_t:g}$)"

@@ -21,6 +21,7 @@ import _paths  # noqa: F401  (examples/common and src on sys.path)
 import os
 
 import model
+import plot_style as ps
 from flow_problems import BurgersSine
 
 # ============================== settings =================================
@@ -144,5 +145,5 @@ if __name__ == "__main__":
     if save_figures:
         name = f"{family}_nu{nu:g}_eu{eps_u:g}_et{eps_t:g}_M{M_max}"
         save_as = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "experiments", name)
-    model.evaluate(runs, problem, nu, rf"Burgers, $\nu = {nu:g}$: " + model.run_label(family, eps_u, eps_t),
+    model.evaluate(runs, problem, nu, ps.setting(rf"Burgers, $\nu = {nu:g}$", family),
                    n_plot_x, n_plot_t, slice_times, save_as=save_as)

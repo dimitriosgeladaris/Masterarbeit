@@ -220,7 +220,7 @@ def write_video(path, result, problem, title, n_plot=61, fps=8):
         U = u.reshape(n_plot, n_plot, 2)                                       # [iy, ix, component]
         return U, (p - p.mean()).reshape(n_plot, n_plot)
 
-    names = ["FEM reference"] * problem.has_reference + [f"greedy, M = {result.M}"]
+    names = ["reference (FEM)"] * problem.has_reference + [rf"approximation $s_k$, $M_k = {result.M}$"]
     frames = []
     for t in problem.times[1:]:
         X = driver._at_time(t, xy)
@@ -228,7 +228,7 @@ def write_video(path, result, problem, title, n_plot=61, fps=8):
         rows.append(fields(evaluate_chunked(approx.velocity, X), evaluate_chunked(approx.pressure, X).ravel()))
         frames.append((t, *rows))
     late = np.array([frame[1][1] for frame in frames[len(frames) // 2:]])
-    scales = ((0.0, 1.0, r"$|u|$"), (late.min(), late.max(), r"$p$"))
+    scales = ((0.0, 1.0, "velocity magnitude"), (late.min(), late.max(), "pressure (mean-free)"))
 
     ps.apply()
     fig, axes = plt.subplots(len(names), 2, figsize=(11, 4.75 * len(names)), squeeze=False)
@@ -250,7 +250,7 @@ def write_video(path, result, problem, title, n_plot=61, fps=8):
                     ax.pcolormesh(x, x, F, shading="auto", cmap=ps.FIELD_CMAP, vmin=low, vmax=high)
                     ax.set(xlabel=r"$x_1$", ylabel=r"$x_2$", aspect="equal", xlim=(0, 1), ylim=(0, 1), title=name)
                 row[0].streamplot(x, x, U[..., 0], U[..., 1], color="white", linewidth=0.6, density=1.0)
-            fig.suptitle(f"{title}, t = {t:.3f}")
+            fig.suptitle(f"{title}, $t = {t:.3f}$")
             writer.grab_frame()
     plt.close(fig)
     return path

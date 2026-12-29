@@ -106,12 +106,6 @@ def collocation_points():
     raise ValueError("sampling must be 'random' or 'uniform'.")
 
 
-def setting_label():
-    pts = (f"{M} random points (seed {seed})" if sampling == "random"
-           else f"{n_space} x {n_time} grid")
-    return f"{pts}, " + cm.kernel_label(family, "DIAG", 1, dict(u=eps_u, t=eps_t))
-
-
 def run():
     """Solve with every strategy; returns dict strategy -> CollocationRun (figures shown or saved)."""
     if verify_reference:
@@ -131,13 +125,13 @@ def run():
 
     ps.apply()
     labelled = {cm.STRATEGY_LABEL[s]: r for s, r in runs.items() if r.ok}
-    title = rf"Burgers, $\nu = {nu:g}$ (Chen et al.): {setting_label()}"
+    title = ps.setting(rf"Burgers, $\nu = {nu:g}$", family)
     figs = {}
     if labelled:
         figs["solution"] = cp.plot_burgers_solution(labelled, problem, nu, title, n_plot_x, n_plot_t, slice_times)
         figs["loss"] = cp.plot_loss_history(labelled, title)
         figs["gauss_newton"] = cp.plot_gauss_newton(labelled, title, "err_rms",
-                                                    r"$\|s_u - u^*\|_{\mathrm{test}}$ (RMS)")
+                                                    cp.RMS)
     save_as = None
     if save_figures:
         pts = f"M{M}_seed{seed}" if sampling == "random" else f"grid{n_space}x{n_time}"

@@ -37,6 +37,7 @@ import numpy as np
 
 import differential_kernel as DK
 import kernels as K
+import plot_style as ps
 from error_measures import TestErrors, relative_or_absolute, test_norm
 from greedy import evaluate_chunked
 from navier_stokes import NavierStokesRecovery
@@ -45,9 +46,7 @@ from stokes import StokesCollocation
 
 
 VELOCITY_KERNELS = {"DIAG": "diagonal", "DIFF": "divfree_diff", "DIV": "divfree"}   # DK.VELOCITY_KERNELS
-KERNEL_LABEL = {"DIAG": r"$W = \varphi I_d$", "DIFF": r"$W = \Phi_{\mathrm{diff}}$",
-                "DIV": r"$W = \Phi_{\mathrm{div}}$"}
-STRATEGY_LABEL = {"full": r"full steps ($\alpha = 1$)", "armijo": "Armijo"}
+STRATEGY_LABEL = {"full": r"full steps ($\alpha = 1$)", "armijo": "Armijo backtracking"}
 
 
 # ---------------------------------------------------------------------------
@@ -97,11 +96,11 @@ def build_kernel(dim, family, eps_u, nu, kernel="DIAG", eps_p=None, eps_t=None):
 
 
 def kernel_label(family, kernel, dim, eps):
-    """Plot label, e.g. 'W = Phi_div, Matern tau = 3.5 (eps_u = 1, eps_p = 2)'; eps: dict u/p/t."""
+    """Plot label, e.g. 'Phi_div, Matern tau = 3.5 (eps_u = 1, eps_p = 2)'; eps: dict u/p/t."""
     tau = rf" $\tau = {matern_order(kernel, dim):g}$" if family == "Matern" else ""
     shapes = ", ".join(rf"$\varepsilon_{k} = {v:g}$" for k, v in eps.items() if v is not None)
-    head = f"{KERNEL_LABEL[kernel]}, " if dim > 1 else ""
-    return f"{head}{family}{tau} ({shapes})"
+    head = f"{ps.KERNEL_NAME[kernel]}, " if dim > 1 else ""
+    return f"{head}{ps.FAMILY_NAME[family]}{tau} ({shapes})"
 
 
 # ---------------------------------------------------------------------------

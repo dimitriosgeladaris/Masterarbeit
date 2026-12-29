@@ -6,7 +6,7 @@ the shape parameters of its table ``shape_parameters``, per selection rule).
 For every (family, kernel, rule) one cyclic greedy run; then
     - a table of the final values (termination, M, Res, Err_u, Err_p, max |div s_u|,
       Gauss--Newton iterations, time),
-    - per rule: Res, Err_u, Err_p and max |div s_u| versus M (color = kernel, line style = family),
+    - per rule: Res, Err_u, Err_p and max |div s_u| versus M (color, marker = kernel, line style = family),
     - the cumulative functional selection (rows = family, columns = kernel, line style = rule).
 
 Run with:  python compare_kernels.py      (8 runs)
@@ -51,12 +51,11 @@ save_figures = False
 
 
 if __name__ == "__main__":
-    results, labels = {}, {}
+    results = {}
     for family in families:
         for kernel in kernels:
             for rule in rules:
                 eps_u, eps_p, eps_t = shape_parameters[family, kernel][rule]
-                labels.setdefault(rule, {})[family, kernel] = model.run_label(family, kernel, eps_u, eps_p, eps_t)
                 print(f"\n=== {family}, {rule}, eps_u = {eps_u:g}, eps_p = {eps_p:g}, eps_t = {eps_t:g}", end="")
                 results[family, kernel, rule] = model.solve(
                     problem, rule, kernel, family, eps_u, eps_p, eps_t, n_space, n_time,
@@ -73,8 +72,8 @@ if __name__ == "__main__":
               f"{r['err_p']:9.2e} {r['div_max']:9.2e} {r['gn_iter']:5d} {r['time']:6.1f}s")
 
     ps.apply()
-    figs = {f"convergence_{rule}": model.plot_kernel_comparison(results, rule, labels[rule]) for rule in rules}
-    figs["selection"] = model.plot_selection_comparison(results, families, kernels, rules)
+    figs = {f"convergence_{rule}": model.plot_kernel_comparison(results, rule, "Taylor–Green") for rule in rules}
+    figs["selection"] = model.plot_selection_comparison(results, families, kernels, rules, "Taylor–Green")
 
     if save_figures:
         out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "comparison")
