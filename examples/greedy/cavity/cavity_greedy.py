@@ -47,7 +47,7 @@ rules = ("fgreedy",)            # selection rules: "fgreedy", "geometric" (one o
 eps = {"Gaussian": dict(fgreedy=(3.5, 2.5, 2.0), geometric=(6.0, 4.0, 4.0)),
        "Matern":   dict(fgreedy=(2, 2.0, 2.5), geometric=(3.0, 3.0, 6.0))}[family]
 
-eps = {"Gaussian": dict(fgreedy=(5, 5, 3), geometric=(6.0, 4.0, 4.0)),
+eps = {"Gaussian": dict(fgreedy=(6.5, 2.5, 3.5), geometric=(6.0, 4.0, 4.0)),
        "Matern":   dict(fgreedy=(1.5, 1.5, 2), geometric=(3.0, 3.0, 6.0))}[family]
 
 # Optional: choose them by the search of the thesis instead (smallest final validation residual Res_V,
@@ -65,7 +65,7 @@ gn_options = dict(mode="armijo", tol=1e-8, max_iter=100)   # Gauss--Newton of ev
 
 n_test = 18              # test mesh n_test x n_test (incl. boundary) ...
 n_test_t = 21            # ... at n_test_t equidistant times (incl. 0 and T; must be exported times)
-monitor_every = 100       # test errors and residuals every ... steps
+monitor_every = 10       # test errors and residuals every ... steps
 n_plot = 81              # plot grid for the solution fields
 t_map = 0.5              # time of the field figures (an exported time)
 

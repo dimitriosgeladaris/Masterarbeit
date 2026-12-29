@@ -49,7 +49,7 @@ POINTS = {"interior": dict(color="blue", marker="o", linestyle="-"),
           "other": dict(color="orange", marker="x", linestyle=":")}
 WIDTH = 7.0                                         # figure width in inches, printed at \textwidth
 FIGSIZE = {"single": (5.6, 4.0), "wide": (WIDTH, 3.0), "2x2": (WIDTH, 5.4), "3x2": (WIDTH, 7.8),
-           "fields": (WIDTH, 9.0)}                  # fields: 3 x 2 square panels
+           "fields": (WIDTH, 4.6)}                  # fields: 2 x 3 square panels
 DPI_PNG = 200
 USE_LATEX = all(shutil.which(tool) for tool in ("latex", "dvipng"))     # text in the font of the thesis
 
@@ -146,25 +146,44 @@ def log_field(ax, x, y, F, label, title, norm=None):
     return field(ax, x, y, np.maximum(F, norm.vmin) if norm else F, label, cmap=ERROR_CMAP, norm=norm, title=title)
 
 
-def spatial_axes(ax, domain):
+def spatial_axes(ax, domain, nbins=5):
     """Square axes x_1, x_2 of the spatial domain (dict with x_min, ..., y_max)."""
     ax.set_xlim(domain["x_min"], domain["x_max"])
     ax.set_ylim(domain["y_min"], domain["y_max"])
     ax.set_aspect("equal")
-    ax.locator_params(nbins=5)
+    ax.locator_params(nbins=nbins)
     ax.set_xlabel("$x_1$")
     ax.set_ylabel("$x_2$")
 
 
+def flow_figure(points_projection=None):
+    """2 x 3 figure of the 2D flow problems, every error below its field: velocity, pressure, points
+    (top), velocity error, pressure error, divergence (bottom). Returns the figure and its axes in the
+    order of ``flow_fields`` (velocity, pressure, their errors, divergence), then the points panel."""
+    fig = plt.figure(figsize=FIGSIZE["fields"], layout="constrained")
+    axes = [fig.add_subplot(2, 3, i) for i in (1, 2, 4, 5, 6)]
+    return fig, axes + [fig.add_subplot(2, 3, 3, projection=points_projection)]
+
+
+def flow_axes(axes, domain):
+    """Spatial axes of the 2D panels of ``flow_figure``, tick numbers on every panel, x_1 only at the
+    bottom and x_2 only on the left."""
+    for ax in axes:
+        spatial_axes(ax, domain, nbins=2)
+        ax.label_outer()
+        ax.tick_params(labelbottom=True, labelleft=True)
+
+
 def flow_fields(axes, x, U, P, D, U_true, P_true):
     """Panels common to all 2D flow problems, in the first five of ``axes``: speed with streamlines,
-    pressure, velocity error, pressure error, divergence. Arrays [iy, ix(, 2)]; pressures mean-free."""
-    field(axes[0], x, x, np.linalg.norm(U, axis=-1), SYMBOL["speed"], title="Velocity")
-    axes[0].streamplot(x, x, U[..., 0], U[..., 1], color="white", linewidth=0.5, density=0.8, arrowsize=0.7)
-    field(axes[1], x, x, P, SYMBOL["pressure"], title="Pressure")
-    log_field(axes[2], x, x, np.linalg.norm(U - U_true, axis=-1), SYMBOL["speed_error"], "Velocity error")
-    log_field(axes[3], x, x, np.abs(P - P_true), SYMBOL["pressure_error"], "Pressure error")
-    log_field(axes[4], x, x, np.abs(D), SYMBOL["div"], "Divergence")
+    pressure, velocity error, pressure error, divergence. Arrays [iy, ix(, 2)]; pressures mean-free. The
+    symbols are in the titles instead of at the colorbars (wider panels)."""
+    field(axes[0], x, x, np.linalg.norm(U, axis=-1), None, title=f"Velocity {SYMBOL['speed']}")
+    axes[0].streamplot(x, x, U[..., 0], U[..., 1], color="white", linewidth=0.5, density=0.8, arrowsize=0.5)
+    field(axes[1], x, x, P, None, title=f"Pressure {SYMBOL['pressure']}")
+    log_field(axes[2], x, x, np.linalg.norm(U - U_true, axis=-1), None, f"Velocity error {SYMBOL['speed_error']}")
+    log_field(axes[3], x, x, np.abs(P - P_true), None, f"Pressure error {SYMBOL['pressure_error']}")
+    log_field(axes[4], x, x, np.abs(D), None, f"Divergence {SYMBOL['div']}")
 
 
 def points_legend(ax, ncol=3, drop=0.24, markerscale=1.0):

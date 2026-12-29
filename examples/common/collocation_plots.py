@@ -217,9 +217,9 @@ def _spatial_points(P, t):
 
 
 def plot_fields_2d(run, problem, title, n_plot=101, t=None):
-    """Final approximation of one run (at time t for Taylor--Green): speed with streamlines and
-    pressure s_p° (top), velocity and pressure errors (middle), |div s_u| and the collocation points
-    (bottom; space--time sets: their spatial grid)."""
+    """Final approximation of one run (at time t for Taylor--Green): speed with streamlines,
+    pressure s_p° and the collocation points (top; space--time sets: their spatial grid), velocity and
+    pressure errors and |div s_u| (bottom)."""
     model = run.model
     x, xy = _spatial_grid(problem, n_plot)
     X = xy if t is None else np.column_stack([np.full(len(xy), t), xy])
@@ -229,19 +229,17 @@ def plot_fields_2d(run, problem, title, n_plot=101, t=None):
     P = P - P.mean()
     U_true = problem.u_exact(X).reshape(n_plot, n_plot, 2)
     P_true = problem.p_exact(X).reshape(n_plot, n_plot)
-    fig, axes = plt.subplots(3, 2, figsize=ps.FIGSIZE["fields"], layout="constrained")
-    axes = axes.ravel()
+    fig, axes = ps.flow_figure()
     ps.flow_fields(axes, x, U, P, D, U_true, P_true - P_true.mean())
     ax = axes[5]
-    for cond, size in (("L", 9), ("Lt", 9), ("B", 9), ("D", 6)):               # B0: L and B together
+    for cond, size in (("L", 4), ("Lt", 4), ("B", 4), ("D", 3)):               # B0: L and B together
         if cond in run.points:
             S = _spatial_points(run.points[cond], t)
             ps.points(ax, S, POINT_KIND[cond], f"{POINT_LABEL[cond]} ({len(S)})", size=size)
     ax.set_title("Collocation points" + ("" if t is None else " per time level"))
     ps.grid(ax)
-    ps.points_legend(ax)
-    for ax in axes:
-        ps.spatial_axes(ax, problem.domain)
+    ps.points_legend(ax, ncol=2, drop=0.14)
+    ps.flow_axes(axes, problem.domain)
     ps.suptitle(fig, "Full collocation" + ("" if t is None else f" at $t = {t:g}$") + f" ($M = {run.M}$)", title)
     return fig
 

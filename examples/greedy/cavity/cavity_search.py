@@ -9,11 +9,15 @@ Stored for every run:
     res_val_inner   maximum of the momentum residual at the validation points with wall distance > h (the
                     momentum candidates start at the distance h = 1/(n_space-1), and Res_V is usually attained
                     in the strip between them and the wall),
+    res_val_weighted  root mean square of wall distance times momentum residual at the validation points
+                    (from the 3rd run on; the velocity is prescribed at the wall, so a residual close to it
+                    has little effect),
     err_u, err_p    final errors against the finite element reference,
     history         M, err_u, err_p and Res every monitor_every steps (so smaller M can be read off),
     termination     breakdowns are stored too, but marked as not admissible.
-The parameters are chosen as in the thesis: smallest Res_V, breakdowns excluded. The reference is not used
-for the choice; the runs with the smallest res_val_rms, res_val_inner and Err_u are printed for comparison.
+Two choices are printed, breakdowns excluded: smallest Res_V (as in the thesis) and smallest res_val_inner
+(Res_V is dominated by the strip along the wall without momentum candidates). The reference is not used for
+either choice; the runs with the smallest res_val_rms, res_val_weighted and Err_u are printed for comparison.
 
 Run with:  python cavity_search.py            (nohup python -u cavity_search.py > search.log 2>&1 &)
 Output:    output/shape_search/parallel_<name>.jsonl, one line per finished run. A restarted search skips the
@@ -54,12 +58,16 @@ workers = 2                     # parallel processes (= request_cpus in cavity_s
 kernel = "DIV"                  # velocity kernel: "DIAG" or "DIV"
 rule = "fgreedy"                # selection rule: "fgreedy" or "geometric"
 M_max = 4500                    # maximal number of scalar functionals (DIV: 18 per 4 points, 1000 points)
-# Fine grid (2nd run) around the best triples of the coarse grid, same M_max; finished runs are reused.
-# Coarse grid (1st run): Gaussian u=[4.5, 5.5, 6.5, 8.0], p=[2.5, 5.0, 9.0], t=[2.0, 3.5, 6.0];
-#                        Matern   u=[1.5, 2.2, 3.2, 4.8], p=[1.0, 2.5, 5.0], t=[1.5, 3.0, 6.0].
+# 3rd run: around the best triples of the first two grids by res_val_inner, same M_max; finished runs are reused.
+# 1st run (coarse): Gaussian u=[4.5, 5.5, 6.5, 8.0], p=[2.5, 5.0, 9.0], t=[2.0, 3.5, 6.0];
+#                   Matern   u=[1.5, 2.2, 3.2, 4.8], p=[1.0, 2.5, 5.0], t=[1.5, 3.0, 6.0].
+# 2nd run (around the best Res_V): Gaussian u=[3.5, 4.0, 4.5, 5.0], p=[1.5, 2.5, 3.5], t=[4.5, 6.0, 8.0];
+#                   Matern   u=[1.8, 2.2, 2.7, 3.2], p=[0.5, 1.0, 1.5], t=[1.0, 1.5, 2.0].
 search_grid = {
-    "Gaussian": dict(u=[3.5, 4.0, 4.5, 5.0], p=[1.5, 2.5, 3.5], t=[4.5, 6.0, 8.0]),
-    "Matern":   dict(u=[1.8, 2.2, 2.7, 3.2], p=[0.5, 1.0, 1.5], t=[1.0, 1.5, 2.0])}
+    "Gaussian": dict(u=[5.0, 5.5, 6.0, 6.5, 7.0, 7.5], p=[2.0, 2.5, 3.25, 4.0, 5.0, 6.0],
+                     t=[2.5, 3.0, 3.5, 4.25, 5.0, 6.0, 7.5]),
+    "Matern":   dict(u=[2.7, 3.2, 4.0, 4.8, 6.0], p=[2.5, 3.5, 5.0, 6.5, 8.0], t=[3.0, 4.5, 6.0, 8.0, 10.0])}
+monitor_every = 100             # errors and Res every ... steps (own value: it only affects the stored history)
 n_best = 10                     # rows of the printed tables
 # =========================================================================
 
@@ -71,7 +79,7 @@ def search_settings():
     e = experiment
     return dict(nu=e.nu, ramp_time=e.ramp_time, T=e.T, kernel=kernel, rule=rule, M_max=M_max,
                 n_space=e.n_space, n_time=e.n_time, eps_G=e.eps_G, pivot_tol=e.pivot_tol, gn_options=e.gn_options,
-                validation=e.validation, n_test=e.n_test, n_test_t=e.n_test_t, monitor_every=e.monitor_every)
+                validation=e.validation, n_test=e.n_test, n_test_t=e.n_test_t, monitor_every=monitor_every)
 
 
 def _number(x):
@@ -80,13 +88,14 @@ def _number(x):
 
 
 def validation_residuals(validation, approx, problem, h):
-    """Res_V as in error_measures.training_residuals, and the two momentum residuals of the docstring."""
+    """Res_V as in error_measures.training_residuals, and the momentum residuals of the docstring."""
     residuals = {c: validation.residuals(approx, c) for c in dict.fromkeys(validation.cycle)}
     momentum, x = residuals["Lt"], validation.candidates["Lt"][:, 1:]
     wall_distance = np.minimum(x - problem.lows, problem.highs - x).min(axis=1)
     return dict(res_val=_number(max(float(np.max(r)) for r in residuals.values())),
                 res_val_rms=_number(np.sqrt(np.mean(momentum ** 2))),
-                res_val_inner=_number(np.max(momentum[wall_distance > h])))
+                res_val_inner=_number(np.max(momentum[wall_distance > h])),
+                res_val_weighted=_number(np.sqrt(np.mean((wall_distance * momentum) ** 2))))
 
 
 def run(task):
@@ -106,8 +115,8 @@ def run(task):
                                           result.approximation, problem, 1.0 / (s["n_space"] - 1))
     except (np.linalg.LinAlgError, FloatingPointError) as exc:      # as in src/shape_parameters.py
         return dict(entry, termination="error", message=f"{type(exc).__name__}: {exc}", admissible=False,
-                    M=0, res=None, res_val=None, res_val_rms=None, res_val_inner=None, err_u=None, err_p=None,
-                    history=[], time=perf_counter() - start)
+                    M=0, res=None, res_val=None, res_val_rms=None, res_val_inner=None, res_val_weighted=None,
+                    err_u=None, err_p=None, history=[], time=perf_counter() - start)
     last = result.records[-1]
     history = [[r["M"]] + [_number(r.get(key)) for key in ("err_u", "err_p", "res_all")]
                for r in result.records if r.get("err_u") is not None]
@@ -175,7 +184,7 @@ def load(path, settings):
 
 
 def report(family, entries):
-    """Table of the best runs by Res_V, and the comparison with the smallest Err_u."""
+    """Tables of the best runs by Res_V and by res_val_inner, and the comparison with the smallest Err_u."""
     columns = ("res_val", "res_val_rms", "res_val_inner", "err_u", "err_p")
 
     def row(e):
@@ -183,12 +192,18 @@ def report(family, entries):
         return (f"  {e['eps'][0]:6g} {e['eps'][1]:6g} {e['eps'][2]:6g}  {values}  {e['M']:5d}  {e['time']:6.0f}"
                 f"  {e['termination']}")
 
-    admissible = sorted((e for e in entries if e["admissible"]), key=lambda e: e["res_val"])
+    admissible = [e for e in entries if e["admissible"]]
     print(f"\n{family}: {len(entries)} runs, {len(entries) - len(admissible)} excluded")
-    print("   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination")
-    for e in admissible[:n_best]:
-        print(row(e))
-    for key, name in (("res_val_rms", "RMS"), ("res_val_inner", "inner")):
+    header = "   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination"
+    choices = []
+    for key, name in (("res_val", "Res_V"), ("res_val_inner", "inner")):
+        ranked = sorted((e for e in admissible if e.get(key) is not None), key=lambda e: e[key])
+        if ranked:
+            print(f"  smallest {name}:\n{header}")
+            for e in ranked[:n_best]:
+                print(row(e))
+            choices.append((name, ranked[0]))
+    for key, name in (("res_val_rms", "RMS"), ("res_val_weighted", "weighted residual (only runs that store it)")):
         with_value = [e for e in admissible if e.get(key) is not None]
         if with_value:
             print(f"  smallest {name}:")
@@ -200,12 +215,12 @@ def report(family, entries):
     if not admissible:
         print("  No admissible run: enlarge the shape parameters or reduce M_max.")
         return
-    best = admissible[0]
-    print(f"  -> chosen by Res_V: eps_u, eps_p, eps_t = {', '.join(f'{v:g}' for v in best['eps'])}")
-    for name, value in zip("upt", best["eps"]):
-        values = search_grid[family][name]
-        if len(values) > 1 and value in (min(values), max(values)):
-            print(f"     eps_{name} = {value:g} is at the end of its grid: extend the grid there.")
+    for criterion, best in choices:
+        print(f"  -> chosen by {criterion}: eps_u, eps_p, eps_t = {', '.join(f'{v:g}' for v in best['eps'])}")
+        for name, value in zip("upt", best["eps"]):
+            values = search_grid[family][name]
+            if len(values) > 1 and value in (min(values), max(values)):
+                print(f"     eps_{name} = {value:g} is at the end of its grid: extend the grid there.")
 
 
 def load_all(stem, settings):

@@ -471,8 +471,8 @@ def _points_3d(ax, approx, problem):
 
 # ----------------------------- fields -------------------------------------
 def plot_fields(res, problem, rule, title, n_plot, t_map):
-    """Final approximation at t = t_map: speed with streamlines and pressure (top), velocity and
-    pressure errors (middle), |div s_u| and the selected points of all times in space--time (bottom)."""
+    """Final approximation at t = t_map: speed with streamlines, pressure and the selected
+    points of all times in space--time (top), velocity and pressure errors and |div s_u| (bottom)."""
     approx = res.approximation
     x, xy = _spatial_grid(problem, n_plot)
     X = _at_time(t_map, xy)
@@ -485,16 +485,13 @@ def plot_fields(res, problem, rule, title, n_plot, t_map):
     U, P, D = U.reshape(n_plot, n_plot, 2), (P - P.mean()).reshape(n_plot, n_plot), D.reshape(n_plot, n_plot)
     U_true = problem.u_exact(X).reshape(n_plot, n_plot, 2)
     P_true = problem.p_exact(X).reshape(n_plot, n_plot)
-    fig, axes = plt.subplots(3, 2, figsize=ps.FIGSIZE["fields"], layout="constrained")
-    axes = axes.ravel()
+    fig, axes = ps.flow_figure(points_projection="3d")
     ps.flow_fields(axes, x, U, P, D, U_true, P_true - P_true.mean())
-    for ax in axes[:5]:
-        ps.spatial_axes(ax, problem.domain)
+    ps.flow_axes(axes[:5], problem.domain)
     # Selected points of all time levels in space--time (only in their own panel: on the fields
     # they would hide the solution).
-    axes[5].remove()
-    ax3 = fig.add_subplot(3, 2, 6, projection="3d")
+    ax3 = axes[5]
     _points_3d(ax3, approx, problem)
-    ps.points_legend(ax3, ncol=2, drop=0.15)
+    ps.points_legend(ax3, ncol=2, drop=0.22)
     ps.suptitle(fig, f"Approximation at $t = {t_map:g}$ ({ps.RULE_NAME[rule]}, $M = {res.M}$)", title)
     return fig

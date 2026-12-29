@@ -362,8 +362,8 @@ def summary_table(results, shape_parameters):
 
 # ----------------------------- fields -------------------------------------
 def plot_fields(res, problem, rule, title, n_plot):
-    """Final approximation: speed with streamlines and pressure (top), velocity and pressure errors
-    (middle), |div s_u| and the selected points (bottom)."""
+    """Final approximation: speed with streamlines, pressure and the selected points (top), velocity
+    and pressure errors and |div s_u| (bottom)."""
     approx = res.approximation
     x = np.linspace(0, 1, n_plot)
     X = np.column_stack([g.ravel() for g in np.meshgrid(x, x)])                # [iy, ix] order
@@ -372,19 +372,17 @@ def plot_fields(res, problem, rule, title, n_plot):
     P = P - P.mean()
     U_true = problem.u_exact(X).reshape(n_plot, n_plot, 2)
     P_true = problem.p_exact(X).reshape(n_plot, n_plot)
-    fig, axes = plt.subplots(3, 2, figsize=ps.FIGSIZE["fields"], layout="constrained")
-    axes = axes.ravel()
+    fig, axes = ps.flow_figure()
     ps.flow_fields(axes, x, U, P, D, U_true, P_true - P_true.mean())
     ax = axes[5]
-    for cond, size in (("L", 9), ("B", 9), ("D", 6)):                          # D on top of L
+    for cond, size in (("L", 4), ("B", 4), ("D", 3)):                          # D on top of L
         group = approx.group(cond)
         if group is not None and len(group.points):
             ps.points(ax, group.points, CONDITION_KIND[cond], f"{CONDITION_LABEL[cond]} ({len(group.points)})",
                       size=size)
     ax.set_title("Selected points")
     ps.grid(ax)
-    ps.points_legend(ax)
-    for ax in axes:
-        ps.spatial_axes(ax, dict(x_min=0, x_max=1, y_min=0, y_max=1))
+    ps.points_legend(ax, ncol=2, drop=0.14)
+    ps.flow_axes(axes, dict(x_min=0, x_max=1, y_min=0, y_max=1))
     ps.suptitle(fig, f"Approximation ({ps.RULE_NAME[rule]}, $M = {res.M}$)", title)
     return fig

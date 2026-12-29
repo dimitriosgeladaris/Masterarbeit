@@ -7168,7 +7168,8 @@ $\|u^*\|_{L^\infty(\Omega;\mathbb R^2)}
 near the center of the square. This choice allows us to examine the adaptivity of the $f$-greedy algorithm, whereas the geometric greedy algorithm selects points independently of the data.
 
 
-To create the candidate functional pool, we create an equidistant $100\times100$ grid on $\overline\Omega$.
+For the candidate sets, we consider an equidistant
+$100\times100$ grid on $\overline\Omega$.
 Its $9\,604$ interior points form $\Omega_{G,\mathcal L}$ and,
 for the componentwise kernel, also $\Omega_{G,\mathcal D}$.
 The $396$ boundary points form $\Omega_{G,\mathcal B}$. For validation,
@@ -7216,23 +7217,26 @@ algorithm with $M_{\max}=500$.}
 \label{tab:stokes_kernels}
 \end{table}
 
-For both generator families, the two divergence-free kernels yield
-smaller velocity and pressure errors than the diagonal velocity kernel $\varphi_u I_2$.
+For both generator families, the two divergence-free kernels
+yield smaller velocity and pressure errors than the diagonal
+velocity kernel $\varphi_u I_2$. For the latter, collocating
+the divergence constraint leaves fewer functionals for the
+momentum equation. For instance, in the Gaussian case, we
+select $125$ momentum and $125$ divergence points for
+$\varphi_u I_2$, compared with $174$ momentum points for
+$\Phi_{\mathrm{div}}$. This becomes particularly relevant
+for higher-dimensional and time-dependent problems, since
+maintaining a comparable resolution of the domain generally
+requires an increasing number of divergence functionals.
+
 Moreover, the divergence error is of order $10^{-2}$ for
-$\varphi_u I_2$, whereas it vanishes up to rounding errors for both
-divergence-free kernels. For $\varphi_u I_2$, collocating the divergence
-constraint leaves fewer functionals for the momentum equation.
-For instance, in the Gaussian case, we select $125$ momentum and
-$125$ divergence points for $\varphi_u I_2$, compared with $174$
-momentum points for $\Phi_{\mathrm{div}}$. For higher-dimensional and time-dependent problems, the
-number of collocation points required to resolve the divergence
-constraint may increase considerably. For the divergence-free
-kernels, this constraint is satisfied in exact arithmetic
-independently of the choice and number of collocation points.
-The small divergence errors observed in
-Table~\ref{tab:stokes_kernels} are consistent with rounding
-errors, which may be amplified by the ill-conditioning of
-the generalized Gram matrix.
+$\varphi_u I_2$, whereas for both divergence-free kernels
+the constraint is satisfied in exact arithmetic independently
+of the choice and number of collocation points. The small
+divergence errors observed in Table~\ref{tab:stokes_kernels}
+for these kernels are consistent with rounding errors,
+which may be amplified by the ill-conditioning of the
+generalized Gram matrix.
 
 For the Mat\'ern generators, $\Phi_{\mathrm{div}}$ and
 $\Phi_{\mathrm{diff}}$ yield similar errors. For the Gaussian
@@ -7268,15 +7272,17 @@ for the two greedy algorithms with $\Phi_{\mathrm{div}}$ and
 the Gaussian generator.}
 \label{fig:stokes_convergence}
 \end{figure}
-For the $f$-greedy algorithm, the decay of the training
-residual and the velocity and pressure errors suggests
-a faster-than-algebraic decay. Similar observations in agreement
-with the convergence behaviour have been established in
-\cite{haasdonk2025kernelbasedgreedyapproximationparametric, TizianAdaptiveMeshfree}
-for the PDE-$f$-greedy algorithm applied to scalar linear
-elliptic PDEs. The numerical results
-suggest that similar convergence behaviour may also be
-expected in the matrix-valued setting considered here.
+For the $f$-greedy algorithm, the training residual and the
+velocity and pressure errors exhibit a decay which appears
+to be faster than algebraic. For scalar linear elliptic PDEs,
+algebraic convergence rates for kernels of finite Sobolev
+smoothness and exponential convergence rates for the Gaussian
+kernel have been established in
+\cite{TizianAdaptiveMeshfree} and
+\cite{haasdonk2025kernelbasedgreedyapproximationparametric},
+respectively. The numerical results suggest that similar
+convergence behaviour may also be expected in the
+matrix-valued setting considered here.
 
 The initial stagnation of the errors for the geometric greedy
 algorithm can be explained by the localisation of the vortex.
@@ -7307,8 +7313,17 @@ Finally, Figure~\ref{fig:stokes_fields_fgreedy} shows the
 approximation obtained with the $f$-greedy algorithm.
 Although the algorithm initially concentrates the momentum
 points near the vortex, the final point set covers the entire
-domain. Accordingly, the velocity error is of similar
-magnitude inside and outside the vortex.
+domain.
+
+
+In summary, the numerical results indicate that the
+residual-based selection of collocation points allows
+the $f$-greedy algorithm to adapt to the local behaviour
+of the solution and to achieve considerably smaller
+approximation errors than the geometric greedy algorithm
+for the same expansion size. This motivates our primary
+interest in the cyclic $f$-greedy algorithm in the following
+experiments.
 
 \begin{figure}[H]
 \centering
@@ -7327,7 +7342,6 @@ We consider the one-dimensional viscous Burgers equation
 studied in \cite[Section~3.5.2]{Chen2021SolvingAL}. It can be
 regarded as a scalar model problem for the Navier--Stokes
 momentum equation \eqref{eq:ns_momentum}.
-
 For $\nu>0$, we consider the initial-boundary value problem
 \begin{equation}
 \label{eq:exp_burgers}
