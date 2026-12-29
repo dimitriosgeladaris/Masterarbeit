@@ -540,7 +540,8 @@ the scalar Fourier weight by a factor $\|\omega\|_2^2$, as we will observe later
 Thus $K_{\mathrm{diff}}$ is the projected kernel associated with
 $-\Delta\varphi$ rather than with $\varphi$. We will observe that price for keeping
 the prescribed norm is the loss of compact support, see
-Remark~\ref{rem:div_free_compact_support}.
+Remark~\ref{rem:div_free_compact_support}. In the following, we call the scalar function $\varphi$ from which a kernel is constructed its generator.
+
 
 The appropriate construction is orthogonal projection. We first
 establish the closed-subspace setting and then identify the projection
@@ -1098,90 +1099,176 @@ definiteness through the closed-subspace construction. Strict
 positive definiteness requires a separate argument because
 $P(\omega)$ has rank $d-1$ at every nonzero frequency.
 
+% \begin{lemma}[Strict positive definiteness]
+% \label{lem:Phi_div_spd}
+% Under Assumption~\ref{ass:div_free_projected}, the kernel
+% $K_{\mathrm{div}}(x,y)=\Phi_{\mathrm{div}}(x-y)$ is s.p.d. for $d \geq 2$.
+% \end{lemma}
+
+% \begin{proof}
+% Let $x_1,\ldots,x_N\in\R^d$ be pairwise distinct and
+% $\alpha_1,\ldots,\alpha_N\in\R^d$. Set
+% \[
+% F(\omega):=\sum_{j=1}^N e^{-\mathrm i x_j^\top\omega}\alpha_j .
+% \]
+% Since the $\alpha_j$ are real, $\sum_j e^{\mathrm i x_j^\top\omega}\alpha_j^\top=F(\omega)^*$.
+% For $\omega\ne0$, $P(\omega)$ is symmetric and idempotent, hence
+% $P(\omega)=P(\omega)^\top P(\omega)$. Inserting \eqref{eq:Phi_div}, we obtain
+% \begin{align*}
+% \sum_{j,k=1}^N\alpha_j^\top\Phi_{\mathrm{div}}(x_j-x_k)\alpha_k
+% &=(2\pi)^{-d/2}\int_{\R^d}
+% \widehat\varphi(\omega)\,F(\omega)^*P(\omega)F(\omega)\,\mathrm d\omega\\
+% &=(2\pi)^{-d/2}\int_{\R^d}
+% \widehat\varphi(\omega)\|P(\omega)F(\omega)\|_2^2\,\mathrm d\omega .
+% \end{align*}
+% The right-hand side is nonnegative. Assume that it vanishes. We show
+% that all $\alpha_j$ vanish.
+
+% Since $\widehat\varphi>0$ almost everywhere, $PF=0$ almost everywhere.
+% The function $F$ is continuous on $\R^d$ and $P$ is continuous on
+% $\R^d\setminus\{0\}$, so $\|PF\|_2^2$ is a nonnegative continuous
+% function on the open set $\R^d\setminus\{0\}$ that vanishes almost
+% everywhere. Hence
+% \begin{equation}
+% P(\omega)F(\omega)=0\qquad\text{for every }\omega\ne0 .
+% \label{eq:spd_PF_zero}
+% \end{equation}
+
+% Let $e\in\R^d$ be a unit vector not parallel to any $x_j-x_k$, $j\ne k$,
+% and let $B\in\R^{d\times(d-1)}$ have orthonormal columns spanning
+% $e^\perp$. For $\xi\in\R^{d-1}\setminus\{0\}$ the vector $B\xi$ is
+% orthogonal to $e$, so $P(B\xi)e=e$ and, by symmetry,
+% $e^\top P(B\xi)=e^\top$. Together with \eqref{eq:spd_PF_zero},
+% \[
+% 0=e^\top P(B\xi)F(B\xi)=e^\top F(B\xi)
+% =\sum_{j=1}^N e^{-\mathrm i (B^\top x_j)^\top\xi}\,e^\top\alpha_j .
+% \]
+% Since $\ker B^\top=\operatorname{span}\{e\}$, we have $B^\top x_j=B^\top x_k$
+% if and only if $x_j-x_k\parallel e$. By the choice of $e$, the points
+% $B^\top x_j\in\R^{d-1}$ are therefore pairwise distinct. As $d\ge2$,
+% the set $\R^{d-1}\setminus\{0\}$ is open and nonempty, and
+% \cite[Lemma~6.7]{Wendland_2004} yields $e^\top\alpha_j=0$ for all $j$.
+
+% The admissible $e$ form the unit sphere minus finitely many points.
+% This set is dense in the sphere and therefore spans $\R^d$. Hence
+% $\alpha_j=0$ for all $j$ \textcolor{red}{Gegenchecken}.
+% \end{proof}
+
 \begin{lemma}[Strict positive definiteness]
 \label{lem:Phi_div_spd}
 Under Assumption~\ref{ass:div_free_projected}, the kernel
-$K_{\mathrm{div}}(x,y)=\Phi_{\mathrm{div}}(x-y)$ is s.p.d. for $d \geq 2$.
+$K_{\mathrm{div}}(x,y)=\Phi_{\mathrm{div}}(x-y)$ is s.p.d.
 \end{lemma}
 
 \begin{proof}
 Let $x_1,\ldots,x_N\in\R^d$ be pairwise distinct and
 $\alpha_1,\ldots,\alpha_N\in\R^d$. Set
 \[
-F(\omega):=\sum_{j=1}^N e^{-\mathrm i x_j^\top\omega}\alpha_j .
+F(\omega):=\sum_{j=1}^N e^{-\mathrm i x_j^\top\omega}\alpha_j.
 \]
-Since the $\alpha_j$ are real, $\sum_j e^{\mathrm i x_j^\top\omega}\alpha_j^\top=F(\omega)^*$.
-For $\omega\ne0$, $P(\omega)$ is symmetric and idempotent, hence
-$P(\omega)=P(\omega)^\top P(\omega)$. Inserting \eqref{eq:Phi_div}, we obtain
+Since the $\alpha_j$ are real, we have
+$\sum_{j=1}^N e^{\mathrm i x_j^\top\omega}\alpha_j^\top
+=F(\omega)^*$.
+Moreover, since $P(\omega)$ is symmetric and idempotent, we have
+$P(\omega)=P(\omega)^\top P(\omega)$.
+Inserting \eqref{eq:Phi_div}, we obtain
 \begin{align*}
 \sum_{j,k=1}^N\alpha_j^\top\Phi_{\mathrm{div}}(x_j-x_k)\alpha_k
 &=(2\pi)^{-d/2}\int_{\R^d}
-\widehat\varphi(\omega)\,F(\omega)^*P(\omega)F(\omega)\,\mathrm d\omega\\
+\widehat\varphi(\omega)\,F(\omega)^*P(\omega)F(\omega)
+\,\mathrm d\omega\\
 &=(2\pi)^{-d/2}\int_{\R^d}
-\widehat\varphi(\omega)\|P(\omega)F(\omega)\|_2^2\,\mathrm d\omega .
+\widehat\varphi(\omega)\|P(\omega)F(\omega)\|_2^2
+\,\mathrm d\omega.
 \end{align*}
-The right-hand side is nonnegative. Assume that it vanishes. We show
-that all $\alpha_j$ vanish.
+The right-hand side is nonnegative. Assume that it vanishes.
+We show that all $\alpha_j$ vanish.
 
-Since $\widehat\varphi>0$ almost everywhere, $PF=0$ almost everywhere.
-The function $F$ is continuous on $\R^d$ and $P$ is continuous on
-$\R^d\setminus\{0\}$, so $\|PF\|_2^2$ is a nonnegative continuous
-function on the open set $\R^d\setminus\{0\}$ that vanishes almost
-everywhere. Hence
+Since $\widehat\varphi>0$ almost everywhere, we have $PF=0$
+almost everywhere. The function $F$ is continuous on $\R^d$
+and $P$ is continuous on $\R^d\setminus\{0\}$. Hence
 \begin{equation}
-P(\omega)F(\omega)=0\qquad\text{for every }\omega\ne0 .
+P(\omega)F(\omega)=0
+\qquad\text{for every }\omega\ne0.
 \label{eq:spd_PF_zero}
 \end{equation}
 
-Let $e\in\R^d$ be a unit vector not parallel to any $x_j-x_k$, $j\ne k$,
-and let $B\in\R^{d\times(d-1)}$ have orthonormal columns spanning
-$e^\perp$. For $\xi\in\R^{d-1}\setminus\{0\}$ the vector $B\xi$ is
-orthogonal to $e$, so $P(B\xi)e=e$ and, by symmetry,
-$e^\top P(B\xi)=e^\top$. Together with \eqref{eq:spd_PF_zero},
+Since $P(\omega)$ has a nontrivial kernel for every
+$\omega\ne0$, we cannot directly conclude that $F(\omega)=0$.
+However, by \eqref{eq:div_free_fourier_projection}, the
+projection $P(\omega)$ depends only on the direction of
+$\omega$. Thus, restricting \eqref{eq:spd_PF_zero} to a line
+through the origin allows us to keep the projection fixed.
+
+To this end, choose a unit vector $e\in\R^d$ such that
+the numbers $x_1^\top e,\ldots,x_N^\top e$ are pairwise
+distinct. Such a choice is possible since
 \[
-0=e^\top P(B\xi)F(B\xi)=e^\top F(B\xi)
-=\sum_{j=1}^N e^{-\mathrm i (B^\top x_j)^\top\xi}\,e^\top\alpha_j .
+x_j^\top e=x_k^\top e
+\quad\Longleftrightarrow\quad
+(x_j-x_k)^\top e=0,
 \]
-Since $\ker B^\top=\operatorname{span}\{e\}$, we have $B^\top x_j=B^\top x_k$
-if and only if $x_j-x_k\parallel e$. By the choice of $e$, the points
-$B^\top x_j\in\R^{d-1}$ are therefore pairwise distinct. As $d\ge2$,
-the set $\R^{d-1}\setminus\{0\}$ is open and nonempty, and
-\cite[Lemma~6.7]{Wendland_2004} yields $e^\top\alpha_j=0$ for all $j$.
+and we therefore only have to exclude finitely many proper
+hyperplanes in $\R^d$.
 
-The admissible $e$ form the unit sphere minus finitely many points.
-This set is dense in the sphere and therefore spans $\R^d$. Hence
-$\alpha_j=0$ for all $j$ \textcolor{red}{Gegenchecken}.
+Since $P(te)=P(e)$ for every $t\ne0$,
+\eqref{eq:spd_PF_zero} yields
+\[
+0=P(te)F(te)
+=\sum_{j=1}^N e^{-\mathrm i t x_j^\top e}P(e)\alpha_j,
+\qquad t\in\R\setminus\{0\}.
+\]
+Since the numbers $x_j^\top e$ are pairwise distinct, the
+exponential functions
+$t\mapsto e^{-\mathrm i t x_j^\top e}$ are linearly independent
+on $\R\setminus\{0\}$ by \cite[Lemma~6.7]{Wendland_2004}.
+Considering each component separately, we obtain
+$P(e)\alpha_j=0$ for all $j$. Hence
+\[
+\alpha_j\in\ker P(e)=\operatorname{span}\{e\},
+\qquad j=1,\ldots,N.
+\]
+
+Since $d\ge2$, we can choose a second unit vector
+$\widetilde e$ satisfying the same condition and not
+parallel to $e$. Repeating the above argument yields
+\[
+\alpha_j\in
+\operatorname{span}\{e\}\cap
+\operatorname{span}\{\widetilde e\}
+=\{0\},
+\qquad j=1,\ldots,N,
+\]
+which proves strict positive definiteness.
 \end{proof}
-
 \begin{remark}[Relation to the differential construction]
 \label{rem:div_free_differential_construction}
-The two constructions use the same Fourier projection but different
-ambient scalar kernels. To see this, set $\psi:=-\Delta\varphi$.
-Then
+The two constructions use the same Fourier projection but
+different ambient scalar kernels. Indeed, setting
+$\psi:=-\Delta\varphi$, we have
 \[
-\widehat\psi(\omega)=\|\omega\|_2^2\widehat\varphi(\omega),
+\widehat\psi(\omega)
+=\|\omega\|_2^2\widehat\varphi(\omega),
 \qquad
 \widehat{\Phi_{\mathrm{diff}}}(\omega)
 =\widehat\psi(\omega)P(\omega).
 \]
-Thus the differential construction projects the kernel
-$\psi(x-y)I_d$, whereas \eqref{eq:Phi_div} projects
-$\varphi(x-y)I_d$. The former ambient kernel is the one used in
-\cite[Sections~3 and~3.1]{fuselier2015radialbasisfunctionmethod}. Its extra spectral
-factor cancels the denominator in $P$, giving a formula involving
-only derivatives of the generating function. In contrast, the present
-construction preserves the prescribed weight $\widehat\varphi$.
+Thus, $K_{\mathrm{diff}}$ is the projected kernel associated
+with $\psi(x-y)I_d$, as in
+\cite[Sections~3 and~3.1]{fuselier2015radialbasisfunctionmethod},
+whereas $K_{\mathrm{div}}$ preserves the prescribed scalar
+Fourier weight $\widehat\varphi$.
 
-The two matrix-valued functions also satisfy the useful identity
+Moreover, differentiating \eqref{eq:Phi_div} under the integral
+sign yields
 \begin{equation}
 -\Delta\Phi_{\mathrm{div}}
 =(-\Delta I_d+\nabla\nabla^\top)\varphi
 =\Phi_{\mathrm{diff}}.
 \label{eq:div_free_projected_laplacian}
 \end{equation}
-Indeed, differentiating \eqref{eq:Phi_div} multiplies its integrand
-by $\|\omega\|_2^2$.
 \end{remark}
+
 
 \subsubsection{Sobolev native spaces and restriction to domains}
 
@@ -2360,6 +2447,7 @@ onto $\mathcal V_K$ satisfies
 \]
 where $P$ is given by \eqref{eq:div_free_fourier_projection}.
 \end{theorem}
+ 
 
 \begin{proof}
 Let $u\in\mathcal H_K(\R^{d+1})$, and let $\widehat u(\xi,\omega)$
@@ -4499,7 +4587,7 @@ functionals. The remaining boundary functionals are velocity
 point evaluations, whose independence follows from strict positive
 definiteness of the velocity kernel.
 
-\begin{theorem}[Well-posedness]
+\begin{theorem}[Well-posedness of Stokes collocation]
 \label{thm:stokes_wellposed}
 Let Assumption~\ref{ass:stokes_kernels} hold, and let $K$ be either
 the componentwise joint kernel with $N_{\mathcal D}\geq 0$ or the
@@ -4512,77 +4600,90 @@ solution for every prescribed data vector.
 \end{theorem}
 
 \begin{proof}
-We follow the idea of \cite[Theorem~4.1]{Wendland_2009}. Suppose that coefficients $a_j,b_j\in\R^d$ and $c_j\in\R$ satisfy
+We closely follow the proof in
+\cite[Theorem~4.1]{Wendland_2009}. Suppose that there exist
+coefficients $\alpha_j^{(i)},\alpha_j\in\R$ such that
 \begin{equation}
-\sum_{j\in\mathcal I_{\mathcal L}}
-  a_j^\top(-\nu\Delta w+\nabla q)(x_j)
-+\sum_{j\in\mathcal I_{\mathcal B}} b_j^\top w(x_j)
-+\sum_{j\in\mathcal I_{\mathcal D}} c_j\,(\nabla\cdot w)(x_j)
-=0
+\sum_{j\in\mathcal I_{\mathcal L}\cup\mathcal I_{\mathcal B}}
+\sum_{i=1}^d\alpha_j^{(i)}\lambda_j^{(i)}(\gamma)
++\sum_{j\in\mathcal I_{\mathcal D}}\alpha_j\lambda_j(\gamma)
+=0,
 \label{eq:stokes_dependence}
 \end{equation}
-for every $(w,q)^\top\in\mathcal H_K(\overline\Omega)$.
+for every $\gamma=(w,q)^\top\in\mathcal H_K(\overline\Omega)$.
 We show that all coefficients vanish.
 
-\emph{Momentum functionals.}
-Fix $j\in\mathcal I_{\mathcal L}$ and write $z=x_j$.
-Choose $\chi_z\in C_c^\infty(\Omega)$ equal to one near $z$,
-with support containing no other point of $X_{\mathcal L}$.
-For any $\eta\in\R^d$, take
-\[
-w=0,
-\qquad
-q(x)=\chi_z(x)\,\eta^\top(x-z).
-\]
-The zero extension of $q$ belongs to $C_c^\infty(\R^d)$ and hence
-to $H^{\tau-1}(\R^d)$, the global pressure space for both kernels
-by \eqref{eq:stokes_diagonal_native} and
-\eqref{eq:stokes_divfree_native_global}. Its restriction therefore
-gives an admissible test pair. The gradient of $q$ equals $\eta$
-at $z$ and vanishes at every other momentum point. Since $w=0$,
-the boundary and divergence terms vanish, also when
-$z\in X_{\mathcal D}$. Thus \eqref{eq:stokes_dependence} gives
-$a_j^\top\eta=0$ for every $\eta\in\R^d$, so $a_j=0$.
+For each $z\in X_{\mathcal L}\cup X_{\mathcal D}$, choose
+$\chi_z\in C_c^\infty(\Omega)$ equal to one in a neighborhood
+of $z$ and with support containing no other point of
+$X_{\mathcal L}\cup X_{\mathcal D}$.
 
-\emph{Divergence functionals.}
-If $N_{\mathcal D}>0$, the velocity kernel is componentwise.
-Fix $j\in\mathcal I_{\mathcal D}$ and write $z=x_j$.
-Choose $\chi_z\in C_c^\infty(\Omega)$ equal to one near $z$,
-with support containing no other point of $X_{\mathcal D}$, and take
+First, fix $j\in\mathcal I_{\mathcal L}$ and
+$\ell\in\{1,\dots,d\}$ and choose
 \[
-w(x)=\frac{1}{d}\,\chi_z(x)(x-z),
+w=0,\qquad
+q(x)=\chi_{x_j}(x)\,\varepsilon_\ell^\top(x-x_j).
+\]
+Since the zero extension of $q$ belongs to
+$C_c^\infty(\R^d)\subset H^{\tau-1}(\R^d)$,
+\eqref{eq:stokes_diagonal_native} and
+\eqref{eq:stokes_divfree_native_global} imply that
+$\gamma\in\mathcal H_K(\overline\Omega)$.
+By construction,
+\[
+\lambda_k^{(i)}(\gamma)
+=\partial_i q(x_k)
+=\delta_{jk}\delta_{i\ell},
+\qquad k\in\mathcal I_{\mathcal L},\quad i=1,\dots,d,
+\]
+while all boundary and divergence functionals vanish.
+Hence, \eqref{eq:stokes_dependence} yields
+$\alpha_j^{(\ell)}=0$.
+
+If $N_{\mathcal D}>0$, the velocity kernel is componentwise.
+Fix $j\in\mathcal I_{\mathcal D}$ and choose
+\[
+w(x)=\frac1d\chi_{x_j}(x)(x-x_j),
 \qquad q=0.
 \]
-The zero extension of $w$ belongs to $H^\tau(\R^d)^d$, so this
-test pair is admissible by \eqref{eq:stokes_diagonal_native}.
-Near $z$, the field equals $(x-z)/d$ and hence has divergence one.
-It vanishes near the boundary and near every other divergence point.
-Since all momentum coefficients already vanish,
-\eqref{eq:stokes_dependence} gives $c_j=0$.
+Again, $\gamma\in\mathcal H_K(\overline\Omega)$ by
+\eqref{eq:stokes_diagonal_native}. By construction,
+\[
+\lambda_k(\gamma)
+=(\nabla\cdot w)(x_k)
+=\delta_{jk},
+\qquad k\in\mathcal I_{\mathcal D},
+\]
+while all momentum and boundary functionals vanish,
+since $w$ is affine in a neighborhood of each momentum
+point and vanishes on $\partial\Omega$.
+Hence, \eqref{eq:stokes_dependence} yields $\alpha_j=0$.
 
-\emph{Boundary functionals.}
-It remains to show that
+Consequently, \eqref{eq:stokes_dependence} reduces to
 \[
-\sum_{j\in\mathcal I_{\mathcal B}}b_j^\top w(x_j)=0
-\qquad\text{for every }w\in\mathcal H_{K_u}(\overline\Omega)
+0=\sum_{j\in\mathcal I_{\mathcal B}}\sum_{i=1}^d
+\alpha_j^{(i)}\lambda_j^{(i)}(\gamma)
+=\sum_{j\in\mathcal I_{\mathcal B}}\sum_{i=1}^d
+\alpha_j^{(i)}w_i(x_j).
 \]
-implies $b_j=0$ for every $j\in\mathcal I_{\mathcal B}$.
-Taking
+Choosing $q=0$ and
 \[
-w=\sum_{k\in\mathcal I_{\mathcal B}}K_u(\cdot,x_k)b_k
+w=\sum_{k\in\mathcal I_{\mathcal B}}\sum_{\ell=1}^d
+\alpha_k^{(\ell)}K_u(\cdot,x_k)\varepsilon_\ell
 \]
-in this relation yields
+gives
 \[
-0=\sum_{j,k\in\mathcal I_{\mathcal B}}
-b_j^\top K_u(x_j,x_k)b_k.
+0=\alpha_{\mathcal B}^\top
+\mathbf K_{\mathcal B\mathcal B}\alpha_{\mathcal B}.
 \]
-The boundary points are pairwise distinct and $K_u$ is s.p.d. in
-both constructions. Hence all $b_j$ vanish.
+Since the boundary points are pairwise distinct and $K_u$
+is s.p.d., $\mathbf K_{\mathcal B\mathcal B}$ is s.p.d.
+and hence $\alpha_{\mathcal B}=0$.
 
-This proves linear independence. Corollary~\ref{cor:gi_gramian}
-and Theorem~\ref{thm:gi_minimum} give strict positive definiteness
-of $\mathbf K_\Lambda$ and uniqueness of the minimum-norm
-interpolant for arbitrary data.
+This proves the linear independence of $\Lambda_M$.
+The remaining assertions follow from
+Corollary~\ref{cor:gi_gramian} and
+Theorem~\ref{thm:gi_minimum}.
 \end{proof}
 
 \subsection{Componentwise velocity kernels}
@@ -5647,7 +5748,50 @@ that the values $\psi(t-t')$ can be reused when assembling the
 Gram matrix. For a temporal kernel family with a shape parameter,
 this leaves a single temporal shape parameter to choose.
 \end{remark}
-
+\textcolor{red}{Check}
+\begin{corollary}[Sobolev native space of the joint kernel]
+\label{cor:ns_sobolev_native}
+Let $\varphi_u$ and $\varphi_p$ satisfy
+Assumption~\ref{ass:stokes_kernels} and let $\psi$ satisfy
+the temporal assumptions of
+Corollary~\ref{prop:space_time_product_sobolev}.
+Then the native space of \eqref{eq:ns_product_kernel}
+is given, with equivalent norms, by
+\[
+\mathcal H_K(\R^{d+1})
+=
+\mathcal V_u^{\sigma,\tau}
+\times H^{\sigma,\tau-1}(\R^{d+1}),
+\]
+where
+\[
+\mathcal V_u^{\sigma,\tau}
+:=
+\begin{cases}
+H^{\sigma,\tau}(\R^{d+1})^d,
+& W=\varphi_u I_d,\\
+H^{\sigma,\tau}(\R^{d+1};\mathrm{div}),
+& W=\Phi_{\mathrm{div}}.
+\end{cases}
+\]
+\end{corollary}
+\begin{proof}
+By Corollary~\ref{prop:space_time_product_sobolev}, we have
+$\mathcal H_{K_u}(\R^{d+1})=\mathcal V_u^{\sigma,\tau}$
+with equivalent norms for both choices of $W$.
+Moreover, by \eqref{eq:stokes_kernel_decay} and the assumed
+temporal decay,
+\[
+\widehat\psi(\xi)\widehat{\varphi_p}(\omega)
+\asymp
+(1+\xi^2)^{-\sigma}
+(1+\|\omega\|_2^2)^{-(\tau-1)}.
+\]
+Hence, Theorem~\ref{thm:fourier_native} yields
+$\mathcal H_{k_p}(\R^{d+1})=H^{\sigma,\tau-1}(\R^{d+1})$
+with equivalent norms. The assertion follows from
+Proposition~\ref{prop:stokes_combined_kernel}.
+\end{proof}
 By Lemma~\ref{lem:space_time_derivative_evaluations}, all velocity
 evaluations and derivative evaluations in
 \eqref{eq:ns_collocation_functionals} and
@@ -5671,7 +5815,9 @@ $\mathbf K_\Lambda$ is s.p.d.
 \end{proposition}
 
 \begin{proof}
+
 \textcolor{red}{Short argument? This should follow like in the Stokes chapter i guess. Probably add Sobolev kernels assumptions here}
+
 \end{proof}
 
 For the row point $(t,x)$ and the column point $(t',x')$, set
@@ -6454,7 +6600,8 @@ optimal recovery approach developed in
 Section~\ref{sec:generalized_recovery} and its application to the
 Stokes and Navier--Stokes equations of
 Sections~\ref{sec:stokes} and~\ref{sec:navier_stokes},
-respectively. We consider two implementations. The first
+respectively. For both problems, we restrict ourselves to
+two spatial dimensions, i.e., $d=2$. We consider two implementations. The first
 assembles the full generalized Gram matrix $\mathbf K_\Lambda$
 for prescribed sets of collocation functionals and solves the
 corresponding generalized interpolation or nonlinear optimal
@@ -6477,18 +6624,11 @@ we can investigate the influence of the sampling strategy and
 the choice of the velocity kernel independently of the
 treatment of the nonlinearity.
 
-As a first nonlinear example, we consider the one-dimensional
-viscous Burgers equation studied in
-\cite[Section~3.5.2]{Chen2021SolvingAL}. Since the problem
-is scalar-valued, we can investigate the treatment of the
-nonlinearity independently of the choice of the matrix-valued
-velocity kernel. To this end, we compare the full-step
-Gauss--Newton iteration with its extension by Armijo
-backtracking in Algorithm~\ref{alg:gn_recovery} for full
-collocation. Subsequently, we investigate whether the
-$f$-greedy algorithm achieves comparable approximation
-errors with fewer scalar linear functionals and without
-additional regularization of the generalized Gram matrix.
+As an intermediate step between the stationary Stokes problem
+and the time-dependent Navier--Stokes equations, we consider
+the one-dimensional viscous Burgers equation. This allows us
+to investigate the treatment of the nonlinearity independently
+of the choice of the matrix-valued velocity kernel.
 
 Finally, we consider the time-dependent Navier--Stokes
 equations in two spatial dimensions. We employ the
@@ -6585,7 +6725,7 @@ we choose
 \begin{equation}
 \label{eq:ns_greedy_cycles}
 \begin{aligned}
-  \pi_{\mathrm{comp}}
+  \pi_{\mathrm{diag}}
     &=(\mathcal L^t,\mathcal D,\mathcal B,
        \mathcal L^t,\mathcal D,\mathcal B_0),\\
   \pi_{\mathrm{df}}
@@ -6671,13 +6811,7 @@ where $X_{\mathcal D,k}=\emptyset$ for the divergence-free
 velocity kernel.
 
 For nonlinear optimal recovery, we additionally require the
-functionals associated with the nonlinear term. For the
-one-dimensional Burgers equation, we obtain
-\[
-    M_k=3|X_{\mathcal L^t,k}|+|X_{\mathcal B,k}|
-    +|X_{\mathcal B_0,k}|.
-\]
-For the two-dimensional Navier--Stokes equations, we obtain
+functionals associated with the nonlinear term. For the two-dimensional Navier--Stokes equations, we obtain
 \[
     M_k=7|X_{\mathcal L^t,k}|+2|X_{\mathcal B,k}|
     +2|X_{\mathcal B_0,k}|
@@ -6686,8 +6820,8 @@ for the divergence-free velocity kernel and
 \[
 \begin{aligned}
     M_k={}&8|X_{\mathcal L^t,k}|+2|X_{\mathcal B,k}|
-    +2|X_{\mathcal B_0,k}|\\
-    &+|X_{\mathcal D,k}|
+    +2|X_{\mathcal B_0,k}|
+    +|X_{\mathcal D,k}|
     -|X_{\mathcal L^t,k}\cap X_{\mathcal D,k}|
 \end{aligned}
 \]
@@ -6752,15 +6886,12 @@ break down numerically. If this occurs, the proposed selection
 is discarded and the algorithm returns the last successfully
 computed approximation.
 
-\begin{remark}[Stokes and Burgers]
+\begin{remark}[Stokes $f$-greedy cycle]
 For the approximation of the Stokes problem of Section \ref{sec:stokes}, we remove the initial condition from the
 cycle, replace $\mathcal L^t$ by $\mathcal L$, and use $\mathcal R_{\mathcal L}[v](x)
 :=\|(\mathcal Lv)(x)-f(x)\|_2$ at interior momentum points.
 The boundary and, for the componentwise kernel, divergence residuals
 are evaluated on their spatial candidate sets. The optimal recovery then corresponds to a linear generalized interpolation problem.
-
-For the one-dimensional Burgers equation, we use the interior,
-boundary, interior, initial order of $\pi_{\mathrm{df}}$ as there is no divergence constraint.
 \end{remark}
 
 As a benchmark for the cyclic $f$-greedy algorithm, we employ the
@@ -6841,7 +6972,7 @@ we consider the Gaussian and Mat\'ern kernels listed in
 Table~\ref{tab:div_free_radial_h}. We restrict ourselves to the
 same kernel family for all spatial and temporal factors. In the
 Mat\'ern case, we further use the same smoothness parameter for
-$\varphi_u$ and $\varphi_p$.
+$\varphi_u$ and $\varphi_p$, i.e., $\tau_u = \tau_p = \tau$.
 
 We denote the spatial shape parameters of $\varphi_u$ and
 $\varphi_p$ by $\varepsilon_u$ and $\varepsilon_p$, respectively,
@@ -6867,9 +6998,8 @@ For each kernel family, we choose the shape parameters by a grid
 search over parameter triples
 $(\varepsilon_u,\varepsilon_p,\varepsilon_t)$ for the
 Navier--Stokes equations and over parameter pairs
-$(\varepsilon_u,\varepsilon_p)$ and $(\varepsilon_u,\varepsilon_t)$
-for the stationary Stokes problem and the Burgers equation,
-respectively. For every combination, we run
+$(\varepsilon_u,\varepsilon_p)$ and
+for the stationary Stokes problem. For every combination, we run
 Algorithm~\ref{alg:ns_cyclic_greedy} with the prescribed expansion
 budget $M_{\max}$. Both greedy methods are optimized separately. Combinations for which the Cholesky
 factorization breaks down before a termination criterion is met
@@ -6905,6 +7035,7 @@ yielding the smallest validation residual $\mathrm{Res}_V$. The
 selected parameters are kept fixed throughout the corresponding
 greedy construction.
 \end{remark}
+\textcolor{red}{Vielleicht hier sagen, dass man Appendix A alle kernel types und params für jedes experiment auflistet um den Text zu vereinfachen}
 
 \emph{Error on the test set.}
 We include $0$ and $T$ in $T_{\mathrm{test}}$ and draw the remaining
@@ -6955,8 +7086,6 @@ report the absolute divergence error on the test set,
 For the divergence-free kernel this quantity vanishes in exact
 arithmetic. For the stationary Stokes problem, we omit the time
 variable and subtract the discrete spatial mean of each pressure over $X_{\mathrm{test}}$.
-For the Burgers equation, $\mathrm{Err}_u$ is the relative error
-of the scalar solution.
 
 \subsection{Stationary Stokes problem}
 \label{subsec:exp_stokes}
@@ -6974,117 +7103,300 @@ In addition to the componentwise kernel $\varphi_u I_2$ of
 \eqref{eq:stokes_diagonal_kernel} and the projected kernel
 $\Phi_{\mathrm{div}}$ of \eqref{eq:Phi_div}, we consider the
 differential kernel $\Phi_{\mathrm{diff}}$ defined in
-\eqref{eq:div_free_standard_kernel}. In view of the numerical
-results obtained by Wendland for the stationary Stokes equations
-in \cite[Table~5.1]{Wendland_2009}, we use $\Phi_{\mathrm{diff}}$
-as a benchmark for our projected kernel. We restrict its use as
-a velocity kernel to this experiment.
+\eqref{eq:div_free_standard_kernel}, i.e. $$\Phi_{\mathrm{diff}}(x-y)
+=(-\Delta I_d+\nabla\nabla^\top)\varphi_u(x-y).
+$$ For this choice of velocity kernel, we likewise consider
+Gaussian and Mat\'ern generators. Since the differential
+construction involves second derivatives of $\varphi_u$, we
+require $\varphi_u\in C^6(\R^d)$ to ensure the regularity
+of $K_u$ prescribed in \eqref{eq:stokes_general_regularity}.
+In the Mat\'ern case, this amounts to choosing
+$\tau_u>d/2+3$ to obtain a divergence-free velocity space of
+order $\tau>d/2+2$ (see
+\cite[Corollary~3.5 and Theorem~4.1]{Wendland_2009}). We therefore choose $\tau_u=9/2$,
+which is the smallest admissible order in the family of
+Lemma~\ref{lem:div_free_matern} for $d=2$.
+Further, we choose the same
+smoothness parameter for the velocity and pressure
+generators.
+
+In view of the numerical results obtained in
+\cite{Wendland_2009}, we use
+$\Phi_{\mathrm{diff}}$ as a benchmark for our projected
+kernel and restrict its use to this experiment.
 
 For both $\Phi_{\mathrm{div}}$ and $\Phi_{\mathrm{diff}}$, every
-element of the velocity RKHS is divergence-free. Hence,
-$\nabla\cdot s_u=0$ throughout $\Omega$ for any choice of
-collocation points. We therefore collocate the divergence constraint
+element of the velocity RKHS is divergence-free. We therefore collocate the divergence constraint
 only for the componentwise kernel.
 
-\emph{Problem setup.}
+
 We consider \eqref{eq:stokes_momentum}--\eqref{eq:stokes_boundary}
-on $\Omega=(0,1)^2$ with $\nu=1$. To obtain a problem with a known
-analytical solution, we prescribe a localized vortex and determine
-$f$ and $g$ by substitution. For $\gamma=50$ and
-$(a,b)=(\tfrac12,\tfrac12)$, let
+on $\bar\Omega=[0,1]^2$ with $\nu=1$. To obtain a problem with a known analytical solution, we
+prescribe a localized vortex and determine the right-hand
+side $f$ and the boundary data $g$ by substitution into
+the Stokes equations. For $\gamma=50$ and $(a,b)=(0.5,0.5)$, let
 \[
-  q(t):=t^2(1-t)^2,\qquad
+  q(\zeta):=\zeta^2(1-\zeta)^2,\quad \zeta\in[0,1],
+  \qquad
   E(x):=\exp\bigl(-\gamma\bigl((x_1-a)^2+(x_2-b)^2\bigr)\bigr).
 \]
-We define the stream function $\psi(x):=q(x_1)q(x_2)E(x)$ and set
+We define the stream function $\Psi(x):=q(x_1)q(x_2)E(x)$ and set
 \begin{equation}
 \label{eq:exp_stokes_solution}
   u^*(x):=C_u
   \begin{pmatrix}
-    \partial_2\psi(x)\\
-    -\partial_1\psi(x)
+    \partial_2\Psi(x)\\
+    -\partial_1\Psi(x)
   \end{pmatrix},
   \qquad
   p^*(x):=C_p(x_1-a)E(x).
 \end{equation}
-By construction, $\nabla\cdot u^*=0$. Since $q$ and $q'$ vanish
-at both $0$ and $1$, we have $u^*=0$ on $\partial\Omega$.
-We thus prescribe
+By construction, we have $\nabla\cdot u^*=0$ and we prescribe
 \[
   f:=-\nu\Delta u^*+\nabla p^* \quad\text{in }\Omega,
   \qquad g:=0 \quad\text{on }\partial\Omega.
 \]
-We choose
+Further, we choose
 \[
   C_u:=\left(\max_{x\in\overline\Omega}
-              \|\nabla\psi(x)\|_2\right)^{-1},
-  \qquad C_p:=\sqrt{2\gamma\mathrm e}.
+              \|\nabla\Psi(x)\|_2\right)^{-1},
+  \qquad C_p:=\sqrt{2\gamma\mathrm e},
 \]
-Since $\|u^*(x)\|_2=C_u\|\nabla\psi(x)\|_2$ and $p^*$ attains
-its extrema at $(a\pm1/\sqrt{2\gamma},b)$,
-we obtain
-\[
-  \|u^*\|_{L^\infty(\Omega;\mathbb R^2)}
-  =\|p^*\|_{L^\infty(\Omega)}=1.
-\]
+which yields the normalisation
+$\|u^*\|_{L^\infty(\Omega;\mathbb R^2)}
+  =\|p^*\|_{L^\infty(\Omega)}=1$. The velocity, the pressure and the right-hand side are concentrated
+near the center of the square. This choice allows us to examine the adaptivity of the $f$-greedy algorithm, whereas the geometric greedy algorithm selects points independently of the data.
 
-The velocity, the pressure and the right-hand side are concentrated
-near the center of the square. This choice allows us to examine
-whether the $f$-greedy algorithm selects more momentum points in
-the vicinity of the vortex than the geometric greedy algorithm,
-which selects points independently of the data.
 
-\emph{Choice of kernels.}
-We consider Gaussian and Mat\'ern generators. In the Mat\'ern
-case, we choose for each construction the smallest order $\tau_u$
-in the family of Lemma~\ref{lem:div_free_matern} for which
-$K_u\in C^4$ as required in \eqref{eq:stokes_general_regularity}.
-For the componentwise and the projected kernel, $\tau_u>d/2+2$
-suffices, see Assumption~\ref{ass:stokes_kernels} and
-Corollary~\ref{cor:div_free_sobolev}. Since the differential
-construction \eqref{eq:div_free_standard_kernel} involves second
-derivatives of $\varphi_u$, we require $\varphi_u\in C^6$ and
-hence $\tau_u>d/2+3$ in this case. Restricting ourselves to
-half-integer Bessel orders $\tau_u-d/2$, we obtain for $d=2$
-\[
-  \tau_u=\frac72 \quad\text{for }\varphi_u I_2
-  \text{ and }\Phi_{\mathrm{div}},\qquad
-  \tau_u=\frac92 \quad\text{for }\Phi_{\mathrm{diff}}.
-\]
-
-The higher order of the generator in the differential construction
-compensates for the factor $\|\omega\|_2^2$ in its Fourier
-representation, see Remark~\ref{rem:div_free_differential_construction}.
-Thus, the scalar Fourier weights of both divergence-free kernels
-decay like $\|\omega\|_2^{-7}$ as $\|\omega\|_2\to\infty$.
-For the pressure generator, we set $\tau_p=\tau_u$.
-
-\emph{Discretization.}
-We use an equidistant $100\times100$ grid on $\overline\Omega$.
+To create the candidate functional pool, we create an equidistant $100\times100$ grid on $\overline\Omega$.
 Its $9\,604$ interior points form $\Omega_{G,\mathcal L}$ and,
 for the componentwise kernel, also $\Omega_{G,\mathcal D}$.
-The $396$ boundary points form $\Omega_{G,\mathcal B}$.
-For the stationary problem, the cycles
-\eqref{eq:ns_greedy_cycles} reduce to
-\[
-  \pi_{\mathrm{comp}}=(\mathcal L,\mathcal D,\mathcal B,
-                        \mathcal L,\mathcal D),\qquad
-  \pi_{\mathrm{df}}=(\mathcal L,\mathcal B,\mathcal L),
-\]
-where $\pi_{\mathrm{df}}$ applies to both divergence-free kernels.
-We set $M_{\max}=500$ and $\epsilon_{\mathrm G}=10^{-6}$.
-
-We choose $(\varepsilon_u,\varepsilon_p)$ as described in
-Section~\ref{subsubsec:error_measures}, separately for each
-velocity kernel, kernel family and selection rule. For validation,
+The $396$ boundary points form $\Omega_{G,\mathcal B}$. For validation,
 we draw $2\,000$ points in $\Omega$ and $400$ points on
 $\partial\Omega$ uniformly and independently of the grid.
-In this experiment, we evaluate the errors on the full candidate
-grid, i.e., $|X_{\mathrm{test}}|=10\,000$ and
-$|X_{\mathrm{test}}\cap\partial\Omega|=396$.
+In this experiment, we evaluate the errors on a $150 \times 150$ test mesh.
+
+Throughout this experiment, we consider a maximum expansion size of $M_{\max}=500$.
+
+We first compare the three velocity kernels for the cyclic
+$f$-greedy algorithm. Table~\ref{tab:stokes_kernels} shows the
+results for both generator families. The final expansion size
+is $M_k=500$ for both divergence-free kernels and $M_k=499$
+for $\varphi_u I_2$, since in the latter case the next selection
+would exceed $M_{\max}$.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}llccccc@{}}
+\hline
+Generator & Kernel & $(\varepsilon_u,\varepsilon_p)$ & $\mathrm{Err}_u$
+  & $\mathrm{Err}_p$ & $\mathrm{Err}_{\mathrm{div}}$ & $\mathrm{Res}$ \\
+\hline
+Gaussian & $\varphi_u I_2$ & $(6.5,\,7.5)$
+  & $1.3\cdot10^{-3}$ & $2.4\cdot10^{-2}$ & $1.2\cdot10^{-2}$ & $6.5\cdot10^{-1}$ \\
+ & $\Phi_{\mathrm{diff}}$ & $(5.5,\,7.5)$
+  & $2.3\cdot10^{-4}$ & $5.6\cdot10^{-3}$ & $1.2\cdot10^{-11}$ & $1.1\cdot10^{-1}$ \\
+ & $\Phi_{\mathrm{div}}$ & $(6.75,\,7.25)$
+  & $5.4\cdot10^{-5}$ & $1.6\cdot10^{-3}$ & $5.7\cdot10^{-14}$ & $3.5\cdot10^{-2}$ \\
+\hline
+Mat\'ern & $\varphi_u I_2$ & $(1.5,\,3.5)$
+  & $6.9\cdot10^{-2}$ & $5.2\cdot10^{-1}$ & $3.3\cdot10^{-2}$ & $6.7$ \\
+ & $\Phi_{\mathrm{diff}}$ & $(3,\,17)$
+  & $2.4\cdot10^{-2}$ & $8.0\cdot10^{-2}$ & $2.8\cdot10^{-14}$ & $2.4$ \\
+ & $\Phi_{\mathrm{div}}$ & $(3.75,\,11)$
+  & $2.5\cdot10^{-2}$ & $9.9\cdot10^{-2}$ & $1.3\cdot10^{-13}$ & $2.5$ \\
+\hline
+\end{tabular}
+\caption{Selected shape parameters, test errors and training residual
+for the stationary Stokes problem using the cyclic $f$-greedy
+algorithm with $M_{\max}=500$.}
+\label{tab:stokes_kernels}
+\end{table}
+
+For both generator families, the two divergence-free kernels yield
+smaller velocity and pressure errors than the diagonal velocity kernel $\varphi_u I_2$.
+Moreover, the divergence error is of order $10^{-2}$ for
+$\varphi_u I_2$, whereas it vanishes up to rounding errors for both
+divergence-free kernels. For $\varphi_u I_2$, collocating the divergence
+constraint leaves fewer functionals for the momentum equation.
+For instance, in the Gaussian case, we select $125$ momentum and
+$125$ divergence points for $\varphi_u I_2$, compared with $174$
+momentum points for $\Phi_{\mathrm{div}}$. For higher-dimensional and time-dependent problems, the
+number of collocation points required to resolve the divergence
+constraint may increase considerably. For the divergence-free
+kernels, this constraint is satisfied in exact arithmetic
+independently of the choice and number of collocation points.
+The small divergence errors observed in
+Table~\ref{tab:stokes_kernels} are consistent with rounding
+errors, which may be amplified by the ill-conditioning of
+the generalized Gram matrix.
+
+For the Mat\'ern generators, $\Phi_{\mathrm{div}}$ and
+$\Phi_{\mathrm{diff}}$ yield similar errors. For the Gaussian
+generator, the velocity and pressure errors of $\Phi_{\mathrm{div}}$
+are smaller than those of $\Phi_{\mathrm{diff}}$ by factors of
+about $4$ and $3$, respectively. The above results indicate that the projected kernel
+$\Phi_{\mathrm{div}}$ constructed in
+Section~\ref{subsec:div_free_kernels} is competitive with the
+differential kernel $\Phi_{\mathrm{diff}}$ of
+\cite{Wendland_2009}, while requiring less regularity of the
+scalar generator. We therefore restrict ourselves to
+$\Phi_{\mathrm{div}}$ as our divergence-free velocity kernel
+in the following experiments.
+
+We now compare the cyclic $f$-greedy algorithm with the
+geometric greedy algorithm using the projected kernel
+$\Phi_{\mathrm{div}}$ with the Gaussian generator, which
+yielded the smallest validation residual in the preceding
+comparison.
+
+As can be seen in Figure~\ref{fig:stokes_convergence}, the
+$f$-greedy algorithm yields considerably smaller velocity and
+pressure errors than the geometric greedy algorithm. In
+particular, with about $300$ functionals, it already attains
+the velocity error of the geometric greedy algorithm with
+$500$ functionals.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{graphics/stokes/gamma50_DIV_Gaussian_fgreedy_eu6.75_ep7.25_geometric_eu6.75_ep6_M500_convergence.pdf}
+\caption{Training residual and test errors as functions of $M_k$
+for the two greedy algorithms with $\Phi_{\mathrm{div}}$ and
+the Gaussian generator.}
+\label{fig:stokes_convergence}
+\end{figure}
+For the $f$-greedy algorithm, the decay of the training
+residual and the velocity and pressure errors suggests
+a faster-than-algebraic decay. Similar observations in agreement
+with the convergence behaviour have been established in
+\cite{haasdonk2025kernelbasedgreedyapproximationparametric, TizianAdaptiveMeshfree}
+for the PDE-$f$-greedy algorithm applied to scalar linear
+elliptic PDEs. The numerical results
+suggest that similar convergence behaviour may also be
+expected in the matrix-valued setting considered here.
+
+The initial stagnation of the errors for the geometric greedy
+algorithm can be explained by the localisation of the vortex.
+While the $f$-greedy algorithm initially selects momentum
+points predominantly near the centre of the vortex, the
+geometric greedy algorithm selects points independently of
+the right-hand side. The pronounced decrease in the errors
+occurs once further momentum points are selected near the
+centre of the vortex.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{graphics/stokes/gamma50_DIV_Gaussian_fgreedy_eu6.75_ep7.25_geometric_eu6.75_ep6_M500_selection.pdf}
+\caption{Number of selected scalar functionals (left) and residual
+$\mathrm{Res}_{\mathcal A}(s_k)$ (right) for
+$\mathcal A\in\{\mathcal L,\mathcal B\}$ after $k$ selections.}
+\label{fig:stokes_selection}
+\end{figure}
+
+Figure~\ref{fig:stokes_selection} shows that, for both
+algorithms, the momentum residual exceeds the boundary
+residual by several orders of magnitude. Towards the end of
+the greedy construction, the $f$-greedy algorithm selects
+only momentum points, since the boundary residual on the
+remaining candidates falls below the greedy residual tolerance $\epsilon_{\mathrm G}$.
+
+Finally, Figure~\ref{fig:stokes_fields_fgreedy} shows the
+approximation obtained with the $f$-greedy algorithm.
+Although the algorithm initially concentrates the momentum
+points near the vortex, the final point set covers the entire
+domain. Accordingly, the velocity error is of similar
+magnitude inside and outside the vortex.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{graphics/stokes/gamma50_DIV_Gaussian_fgreedy_eu6.75_ep7.25_geometric_eu6.75_ep6_M500_fields_fgreedy.pdf}
+\caption{Approximate velocity and pressure (top), pointwise
+errors (middle), divergence and selected points (bottom)
+for the cyclic $f$-greedy algorithm at $M_k=500$.}
+\label{fig:stokes_fields_fgreedy}
+\end{figure}
 
 
 \subsection{Scalar Burgers equation}
+\label{subsec:exp_burgers}
+
+We consider the one-dimensional viscous Burgers equation
+studied in \cite[Section~3.5.2]{Chen2021SolvingAL}. It can be
+regarded as a scalar model problem for the Navier--Stokes
+momentum equation \eqref{eq:ns_momentum}.
+
+For $\nu>0$, we consider the initial-boundary value problem
+\begin{equation}
+\label{eq:exp_burgers}
+\begin{aligned}
+  \partial_t u+u\,\partial_x u-\nu\partial_x^2 u
+    &=0 &&\text{in }(0,1]\times(-1,1),\\
+  u(t,\pm1)&=0 &&\text{for }t\in[0,1],\\
+  u(0,x)&=-\sin(\pi x) &&\text{for }x\in[-1,1].
+\end{aligned}
+\end{equation}
+For the prescribed initial and boundary data, the Cole--Hopf
+transformation (see, e.g., \cite{Cole1951OnAQ}) yields an
+explicit integral representation of the solution of
+\eqref{eq:exp_burgers}. Hence, a reference solution $u^*$
+can be evaluated by numerical quadrature.
+
+For the approximation of $u$, we employ the nonlinear optimal
+recovery approach of Section~\ref{sec:navier_stokes} with
+$d=1$ and the diagonal velocity kernel $W=\varphi_u I_d$,
+omitting the pressure component and the divergence constraint.
+The resulting scalar space--time kernel is given by
+\[
+  k\bigl((t,x),(t',x')\bigr)
+  :=\psi(t-t')\varphi_u(x-x').
+\]
+Hence, for the Burgers equation, we need to optimize
+the two kernel shape parameters $\varepsilon_u$ and $\varepsilon_t$.
+For the scalar kernel $k$, we impose the conditions of
+Assumption~\ref{ass:space_time} with $d=1$. The arguments of
+Proposition~\ref{prop:space_time_product_rkhs} and
+Lemma~\ref{lem:space_time_derivative_evaluations}
+remain valid in this case.
+
+In contrast to \cite[Section~3.5.2]{Chen2021SolvingAL},
+we combine the evaluations of $\partial_t u$ and
+$\partial_x^2 u$ into a single linear functional
+\[
+  \lambda_{\mathcal L^t,j}
+  :=\delta_{(t_j,x_j)}\circ(\partial_t-\nu\partial_x^2),
+\]
+as in \eqref{eq:ns_collocation_functionals}. Together with
+the evaluations of $u$ and $\partial_x u$, this yields three
+instead of four scalar linear functionals per interior
+collocation point. Accordingly, the dimension of the reduced
+nonlinear optimal recovery problem decreases from
+$3N_{\mathcal L^t}$ to $2N_{\mathcal L^t}$.
+
+Since there is no divergence constraint, we employ the
+cycle $\pi_{\mathrm{df}}$ of \eqref{eq:ns_greedy_cycles}
+and retain the spatial derivative functional at every
+interior collocation point. Hence, the
+expansion size after $k$ greedy steps is given by
+\[
+  M_k=3|X_{\mathcal L^t,k}|+|X_{\mathcal B,k}|
+      +|X_{\mathcal B_0,k}|.
+\]
+
+Throughout this experiment, we choose $\nu=0.02$ as in
+\cite[Section~3.5.2]{Chen2021SolvingAL}. We first compare the
+full-step Gauss--Newton iteration with its extension by Armijo
+backtracking in Algorithm~\ref{alg:gn_recovery} for full
+collocation. Subsequently, we investigate whether the cyclic
+$f$-greedy algorithm achieves comparable approximation errors
+with fewer scalar linear functionals and without additional
+regularization of the generalized Gram matrix.
+
+
+
+\textcolor{red}{Hier ansprechen dass $f$-greedy stabilisierend wirkt und damit kein nugget}
 
 \subsection{Navier--Stokes equations}
 \subsubsection{Taylor--Green vortex}
@@ -7106,11 +7418,11 @@ $|X_{\mathrm{test}}\cap\partial\Omega|=396$.
 \thispagestyle{empty}
 I hereby declare that I have prepared this thesis independently and without the use of any sources or aids other than those expressly acknowledged in the text. All material taken directly or indirectly from other works has been clearly marked, and all sources consulted have been listed in full.
 
-Generative AI tools, in particular ChatGPT by OpenAI, were used during the preparation of this thesis for brainstorming, language revision, improving exposition, and support in the numerical implementation. No AI-generated output was adopted without critical review and revision by the author. In particular, the final formulation of the text, all mathematical arguments, proofs, and scientific conclusions are the sole responsibility of the author.
+Generative AI tools, in particular ChatGPT by OpenAI and Claude by Anthropic, were used during the preparation of this thesis for brainstorming, language revision, improving exposition, and support in the numerical implementation. No AI-generated output was adopted without critical review and revision by the author. In particular, the final formulation of the text, all mathematical arguments, proofs, and scientific conclusions are the sole responsibility of the author.
 
 This thesis has not been submitted, either in whole or in part, in the same or a similar form to any examination body, and it has not been published as a whole. The electronic version submitted for examination is identical in content and format to the printed copies submitted.
 
   \vspace{3\baselineskip}
   
-  Stuttgart, July 30, 2024 \hspace{0.25\linewidth}\parbox{0.3\linewidth}{\dotfill}
+  Stuttgart, February 01, 2027 \hspace{0.25\linewidth}\parbox{0.3\linewidth}{\dotfill}
 \end{document}
