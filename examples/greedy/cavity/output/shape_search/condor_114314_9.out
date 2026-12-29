@@ -1,0 +1,14 @@
+part 9 of 30: 13 of 377 combinations, 3 already finished, 2 processes
+/tikhome/jroth/Documents/kernel_test/Masterarbeit/examples/greedy/cavity/output/shape_search/parallel_ramp0.3_DIV_fgreedy_Re10_T1_n20x20_M4500_part9of30.jsonl
+[1/10, 2 min] Gaussian (5.0, 2.5, 3.5): cholesky_breakdown, M = 3493, Err_u = 1.86e-02, 129 s
+[2/10, 2 min] Gaussian (5.0, 6.0, 5.0): cholesky_breakdown, M = 3539, Err_u = 2.88e-02, 129 s
+[3/10, 5 min] Gaussian (6.0, 3.25, 3.0): cholesky_breakdown, M = 3911, Err_u = 1.32e-02, 184 s
+[4/10, 7 min] Gaussian (5.5, 4.0, 7.5): M_max, M = 4500, Err_u = 3.64e-02, 265 s
+[5/10, 10 min] Gaussian (6.5, 2.0, 4.25): M_max, M = 4500, Err_u = 5.06e-02, 280 s
+[6/10, 11 min] Gaussian (7.0, 4.0, 2.5): cholesky_breakdown, M = 4376, Err_u = 1.51e-02, 248 s
+[7/10, 15 min] Gaussian (7.5, 2.5, 3.5): M_max_exceeded, M = 4499, Err_u = 3.22e-02, 280 s
+[8/10, 15 min] Gaussian (7.5, 6.0, 5.0): M_max_exceeded, M = 4495, Err_u = 4.34e-02, 265 s
+[9/10, 19 min] Matern (4.0, 3.5, 6.0): M_max, M = 4500, Err_u = 3.08e-02, 275 s
+[10/10, 20 min] Matern (6.0, 6.5, 6.0): M_max, M = 4500, Err_u = 4.05e-02, 274 s
+
+138 of 377 combinations are not finished yet.

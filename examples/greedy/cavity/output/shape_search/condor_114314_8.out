@@ -1,0 +1,89 @@
+part 8 of 30: 13 of 377 combinations, 0 already finished, 2 processes
+/tikhome/jroth/Documents/kernel_test/Masterarbeit/examples/greedy/cavity/output/shape_search/parallel_ramp0.3_DIV_fgreedy_Re10_T1_n20x20_M4500_part8of30.jsonl
+[1/13, 3 min] Gaussian (5.0, 2.5, 3.0): cholesky_breakdown, M = 2941, Err_u = 1.96e-02, 166 s
+[2/13, 4 min] Gaussian (5.0, 6.0, 4.25): cholesky_breakdown, M = 3299, Err_u = 2.07e-02, 220 s
+[3/13, 10 min] Gaussian (6.0, 3.25, 2.5): cholesky_breakdown, M = 3812, Err_u = 1.12e-02, 361 s
+[4/13, 12 min] Gaussian (5.5, 4.0, 6.0): M_max_exceeded, M = 4499, Err_u = 1.94e-02, 558 s
+[5/13, 20 min] Gaussian (6.5, 2.0, 3.5): M_max_exceeded, M = 4499, Err_u = 2.20e-02, 608 s
+[6/13, 22 min] Gaussian (6.5, 5.0, 5.0): M_max_exceeded, M = 4498, Err_u = 2.10e-02, 564 s
+[7/13, 30 min] Gaussian (7.0, 3.25, 7.5): M_max_exceeded, M = 4495, Err_u = 7.87e-02, 602 s
+[8/13, 32 min] Gaussian (7.5, 2.5, 3.0): M_max_exceeded, M = 4497, Err_u = 2.17e-02, 642 s
+[9/13, 40 min] Gaussian (7.5, 6.0, 4.25): M_max_exceeded, M = 4495, Err_u = 3.35e-02, 591 s
+[10/13, 43 min] Matern (3.2, 2.5, 4.5): M_max, M = 4500, Err_u = 2.78e-02, 616 s
+[11/13, 50 min] Matern (4.0, 3.5, 4.5): M_max, M = 4500, Err_u = 2.85e-02, 618 s
+[12/13, 53 min] Matern (4.8, 5.0, 4.5): M_max, M = 4500, Err_u = 3.07e-02, 635 s
+[13/13, 61 min] Matern (6.0, 6.5, 4.5): M_max, M = 4500, Err_u = 3.77e-02, 644 s
+
+Gaussian: 252 runs, 103 excluded
+  smallest Res_V:
+   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination
+       5   3.25      5   3.224e+00  2.569e-01  3.233e-01  1.294e-02  3.075e-02   4496     245  M_max_exceeded
+       5      5      6   3.437e+00  3.018e-01  4.875e-01  1.689e-02  3.890e-02   4500     393  M_max
+       5    2.5      6   3.740e+00  3.341e-01  5.126e-01  2.638e-02  5.499e-02   4494     404  M_max_exceeded
+       5   3.25      6   3.786e+00  3.057e-01  3.980e-01  1.962e-02  3.891e-02   4495     484  M_max_exceeded
+       5      2      6   3.836e+00  3.616e-01  7.397e-01  3.669e-02  7.394e-02   4496     434  M_max_exceeded
+     5.5      4      5   3.897e+00  3.118e-01  3.068e-01  1.859e-02  2.715e-02   4500     417  M_max
+       5      4    7.5   3.932e+00  3.286e-01  5.125e-01  2.886e-02  5.642e-02   4498     292  M_max_exceeded
+       5    2.5    7.5   4.081e+00  3.764e-01  7.700e-01  4.444e-02  7.642e-02   4498     284  M_max_exceeded
+     5.5    2.5      5   4.118e+00  3.740e-01  5.798e-01  2.232e-02  4.680e-02   4498     306  M_max_exceeded
+       5   3.25    7.5   4.133e+00  3.347e-01  4.891e-01  2.942e-02  5.224e-02   4500     237  M_max
+  smallest inner:
+   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination
+     5.5      4      5   3.897e+00  3.118e-01  3.068e-01  1.859e-02  2.715e-02   4500     417  M_max
+       5   3.25      5   3.224e+00  2.569e-01  3.233e-01  1.294e-02  3.075e-02   4496     245  M_max_exceeded
+       6   3.25   4.25   5.032e+00  4.016e-01  3.352e-01  1.444e-02  2.969e-02   4500     270  M_max
+       6      5   4.25   5.357e+00  4.097e-01  3.376e-01  1.154e-02  2.562e-02   4496     297  M_max_exceeded
+     6.5      4      3   6.352e+00  4.770e-01  3.577e-01  1.256e-02  2.292e-02   4500     313  M_max
+     6.5      4   4.25   6.769e+00  5.123e-01  3.578e-01  1.721e-02  3.215e-02   4497     424  M_max_exceeded
+       6    2.5    3.5   5.629e+00  3.858e-01  3.617e-01  1.662e-02  3.755e-02   4500     427  M_max
+     5.5      5      6   4.517e+00  3.700e-01  3.705e-01  2.180e-02  4.177e-02   4494     422  M_max_exceeded
+       7    2.5    2.5   6.252e+00  4.980e-01  3.715e-01  1.333e-02  3.480e-02   4496     355  M_max_exceeded
+     5.5   3.25      5   4.380e+00  3.410e-01  3.799e-01  1.758e-02  3.368e-02   4497     411  M_max_exceeded
+  smallest RMS:
+       5   3.25      5   3.224e+00  2.569e-01  3.233e-01  1.294e-02  3.075e-02   4496     245  M_max_exceeded
+  smallest weighted residual (only runs that store it):
+     6.5      4      3   6.352e+00  4.770e-01  3.577e-01  1.256e-02  2.292e-02   4500     313  M_max
+  smallest Err_u, excluded runs included:
+       5      5      3   2.871e+00  2.398e-01  2.535e-01  8.823e-03  2.316e-02   3479     116  cholesky_breakdown
+  -> chosen by Res_V: eps_u, eps_p, eps_t = 5, 3.25, 5
+     eps_u = 5 is at the end of its grid: extend the grid there.
+  -> chosen by inner: eps_u, eps_p, eps_t = 5.5, 4, 5
+
+Matern: 125 runs, 0 excluded
+  smallest Res_V:
+   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination
+     2.7    2.5     10   4.682e+00  4.840e-01  6.157e-01  8.305e-02  8.635e-02   4500     348  M_max
+     2.7    3.5     10   4.728e+00  4.814e-01  6.007e-01  8.058e-02  8.860e-02   4500     317  M_max
+     2.7      5     10   4.770e+00  4.884e-01  6.340e-01  8.714e-02  1.015e-01   4500     261  M_max
+     2.7    2.5      8   4.782e+00  4.807e-01  4.208e-01  4.528e-02  5.323e-02   4500     318  M_max
+     2.7    2.5      3   4.799e+00  4.642e-01  5.918e-01  2.746e-02  4.041e-02   4500     598  M_max
+     2.7    6.5     10   4.814e+00  5.030e-01  7.676e-01  1.025e-01  1.222e-01   4500     465  M_max
+     2.7    3.5      8   4.845e+00  4.768e-01  3.450e-01  4.381e-02  5.005e-02   4500     265  M_max
+     2.7    2.5    4.5   4.854e+00  4.803e-01  5.491e-01  2.477e-02  3.917e-02   4500     305  M_max
+     2.7    2.5      6   4.856e+00  4.821e-01  4.173e-01  2.929e-02  3.974e-02   4500     238  M_max
+     3.2    2.5      3   4.871e+00  4.817e-01  5.806e-01  3.078e-02  4.121e-02   4500     463  M_max
+  smallest inner:
+   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination
+       6      8      8   6.957e+00  6.483e-01  3.243e-01  4.931e-02  5.859e-02   4500     305  M_max
+       4      5      8   5.533e+00  5.302e-01  3.328e-01  3.737e-02  4.398e-02   4500     301  M_max
+     4.8    6.5     10   6.095e+00  5.707e-01  3.349e-01  5.028e-02  6.426e-02   4500     312  M_max
+     4.8      5      6   6.100e+00  5.684e-01  3.351e-01  3.268e-02  3.544e-02   4500     452  M_max
+     2.7    3.5      8   4.845e+00  4.768e-01  3.450e-01  4.381e-02  5.005e-02   4500     265  M_max
+     4.8    6.5      6   6.142e+00  5.721e-01  3.450e-01  3.314e-02  3.514e-02   4500     238  M_max
+       6      8      6   6.975e+00  6.448e-01  3.491e-01  4.356e-02  4.698e-02   4500     236  M_max
+     4.8      8      6   6.108e+00  5.742e-01  3.509e-01  3.542e-02  4.096e-02   4500     567  M_max
+     3.2    3.5      8   5.049e+00  4.956e-01  3.536e-01  3.781e-02  4.622e-02   4500     307  M_max
+     4.8    6.5      8   6.096e+00  5.726e-01  3.557e-01  4.099e-02  4.559e-02   4500     305  M_max
+  smallest RMS:
+     2.7    2.5      3   4.799e+00  4.642e-01  5.918e-01  2.746e-02  4.041e-02   4500     598  M_max
+  smallest weighted residual (only runs that store it):
+       4    3.5      6   5.500e+00  5.311e-01  3.868e-01  3.079e-02  3.718e-02   4500     275  M_max
+  smallest Err_u, excluded runs included:
+       4      5    4.5   5.593e+00  5.239e-01  3.937e-01  2.432e-02  3.294e-02   4500     304  M_max
+  -> chosen by Res_V: eps_u, eps_p, eps_t = 2.7, 2.5, 10
+     eps_u = 2.7 is at the end of its grid: extend the grid there.
+     eps_p = 2.5 is at the end of its grid: extend the grid there.
+     eps_t = 10 is at the end of its grid: extend the grid there.
+  -> chosen by inner: eps_u, eps_p, eps_t = 6, 8, 8
+     eps_u = 6 is at the end of its grid: extend the grid there.
+     eps_p = 8 is at the end of its grid: extend the grid there.

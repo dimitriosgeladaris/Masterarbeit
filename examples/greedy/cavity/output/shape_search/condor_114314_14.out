@@ -1,0 +1,17 @@
+part 14 of 30: 13 of 377 combinations, 0 already finished, 2 processes
+/tikhome/jroth/Documents/kernel_test/Masterarbeit/examples/greedy/cavity/output/shape_search/parallel_ramp0.3_DIV_fgreedy_Re10_T1_n20x20_M4500_part14of30.jsonl
+[1/13, 1 min] Gaussian (5.0, 3.25, 2.5): cholesky_breakdown, M = 2765, Err_u = 1.41e-02, 59 s
+[2/13, 4 min] Gaussian (5.5, 2.0, 3.5): M_max_exceeded, M = 4496, Err_u = 1.83e-02, 234 s
+[3/13, 4 min] Gaussian (5.5, 5.0, 5.0): cholesky_breakdown, M = 4352, Err_u = 1.67e-02, 194 s
+[4/13, 7 min] Gaussian (6.5, 2.5, 3.0): cholesky_breakdown, M = 3764, Err_u = 1.74e-02, 143 s
+[5/13, 8 min] Gaussian (6.0, 3.25, 7.5): M_max, M = 4500, Err_u = 4.43e-02, 228 s
+[6/13, 9 min] Gaussian (6.5, 6.0, 4.25): cholesky_breakdown, M = 4003, Err_u = 2.59e-02, 159 s
+[7/13, 12 min] Gaussian (7.0, 4.0, 6.0): M_max_exceeded, M = 4498, Err_u = 4.50e-02, 229 s
+[8/13, 13 min] Gaussian (7.5, 3.25, 2.5): M_max, M = 4500, Err_u = 1.78e-02, 234 s
+[9/13, 16 min] Matern (2.7, 2.5, 6.0): M_max, M = 4500, Err_u = 2.93e-02, 238 s
+[10/13, 17 min] Matern (3.2, 3.5, 6.0): M_max, M = 4500, Err_u = 2.69e-02, 240 s
+[11/13, 20 min] Matern (4.0, 5.0, 6.0): M_max, M = 4500, Err_u = 2.96e-02, 237 s
+[12/13, 21 min] Matern (4.8, 6.5, 6.0): M_max, M = 4500, Err_u = 3.31e-02, 238 s
+[13/13, 24 min] Matern (6.0, 8.0, 6.0): M_max, M = 4500, Err_u = 4.36e-02, 236 s
+
+99 of 377 combinations are not finished yet.

@@ -2,7 +2,7 @@
 # n_parts jobs, each does its share of the combinations. Submitting again continues an interrupted search.
 # Tables of all finished runs:  python cavity_search.py report
 # request_cpus must equal `workers` in cavity_search.py (jobs using more cores than requested are preempted).
-n_parts               = 5
+n_parts               = 30
 batch_name            = kernel_test
 universe              = vanilla
 initialdir            = /tikhome/jroth/Documents/kernel_test/Masterarbeit/examples/greedy/cavity
