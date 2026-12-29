@@ -105,8 +105,7 @@ def run():
               f"{np.nanmean(t['err_u']):10.3e} {np.mean(t['n_iter']):7.1f} {np.mean(t['time']):6.1f}")
 
     ps.apply()
-    title = (rf"Burgers, $\nu = {nu:g}$ (Chen et al., Table 2): " + cm.kernel_label(family, "DIAG", 1,
-             dict(u=eps_u, t=eps_t)) + f", {n_draws} random point sets per $M$")
+    title = ps.setting(rf"Burgers, $\nu = {nu:g}$", family)
     figs = {"error_over_M": cp.plot_error_over_M(table, title, PAPER if family == "Gaussian" else None)}
     save_as = None
     if save_figures:

@@ -1,7 +1,7 @@
 """
 Figures of the full-collocation experiments (examples/collocation/<pde>/), in the project plot
 template (plot_style.py: standard matplotlib, viridis fields, inferno log errors, color cycle
-C0.., dotted grid; points interior blue o, boundary red s, initial green ^, divergence orange x).
+C0.. with one line style per curve, dotted grid; points interior blue o, boundary red s, initial green ^, divergence orange x).
 
     plot_loss_history        loss Phi(z~^(k)) over the Gauss--Newton steps (Chen et al., Figure 3(b))
     plot_gauss_newton        merit, step norm, test error and step length per iteration (all)
@@ -23,6 +23,8 @@ from greedy import evaluate_chunked
 
 POINT_KIND = {"L": "interior", "Lt": "interior", "B": "boundary", "B0": "initial", "D": "other"}
 POINT_LABEL = {"L": "momentum", "Lt": "momentum", "B": "boundary", "B0": "initial", "D": "divergence"}
+RMS = r"$\|s_u - u^*\|_{\mathrm{test}}$"
+MERIT = r"$\Phi(\tilde z^{(k)})$"
 
 
 def finish(figs, save_as=None):
@@ -34,76 +36,70 @@ def finish(figs, save_as=None):
         plt.show()
 
 
-def _log_norm(*arrays):
-    pos = np.concatenate([np.ravel(a)[np.ravel(a) > 0] for a in arrays])
-    if not pos.size:
-        return None
-    return ps.error_norm(max(np.percentile(pos, 1), pos.max() * 1e-12), pos.max())
-
-
-def _log_field(ax, x, y, F, label, title, norm=None):
-    norm = norm or _log_norm(F)
-    ps.field(ax, x, y, np.maximum(F, norm.vmin) if norm else F, label, cmap=ps.ERROR_CMAP, norm=norm,
-             title=title)
+def _run_style(i):
+    """Color, line style and marker of the i-th run."""
+    return dict(color=ps.COLORS[i % len(ps.COLORS)], ls=ps.LINESTYLES[i % len(ps.LINESTYLES)],
+                marker=ps.MARKERS[i % len(ps.MARKERS)], ms=4)
 
 
 # ---------------------------------------------------------------------------
 # Gauss--Newton
 # ---------------------------------------------------------------------------
+def _merit_axes(ax, runs):
+    """Merit function Phi(z~^(k)) over the Gauss--Newton iterations, one curve per run."""
+    for i, (label, run) in enumerate(runs.items()):
+        if run.result is not None:
+            merits = run.result.merits
+            ax.semilogy(np.arange(len(merits)), merits, label=label, **_run_style(i))
+    ax.set_title("Merit function")
+    ax.set_xlabel(ps.LABEL["gn"])
+    ax.set_ylabel(MERIT)
+    ax.xaxis.get_major_locator().set_params(integer=True)
+    ps.grid(ax)
+
+
 def plot_loss_history(runs, title):
     """Loss function over the Gauss--Newton steps, as in Chen et al. (2021), Figures 2(b), 3(b), 4(b):
-    the reduced objective Phi(z~^(k)) = rho(z~^(k))^T K_Lambda^{-1} rho(z~^(k)) (their eq. (27), the
+    the merit function Phi(z~^(k)) = rho(z~^(k))^T K_Lambda^{-1} rho(z~^(k)) (their eq. (27), the
     constraints eliminated; with the nugget of K_Lambda) at the iterates k = 0 (z~^(0) = 0), 1, ...
     runs: dict label -> CollocationRun (one curve each)."""
-    fig, ax = plt.subplots(figsize=ps.FIGSIZE["single"])
-    n_max = 0
-    for i, (label, run) in enumerate(runs.items()):
-        if run.result is None:
-            continue
-        loss = run.result.merits
-        n_max = max(n_max, len(loss))
-        ax.semilogy(np.arange(len(loss)), loss, marker="o", ms=4, color=ps.COLORS[i % len(ps.COLORS)],
-                    ls=ps.LINESTYLES[i % len(ps.LINESTYLES)],
-                    label=f"{label}: {run.result.termination}, $k = {run.result.n_iter}$")
-    if n_max <= 30:
-        ax.set_xticks(np.arange(n_max))
-    ax.set_title(r"Loss function history: $\Phi(\tilde z^{(k)}) = \|\rho(\tilde z^{(k)})\|^2_{K_\Lambda^{-1}}$")
-    ax.set_xlabel("Gauss--Newton step $k$")
-    ax.set_ylabel(r"loss $\Phi(\tilde z^{(k)})$")
-    ps.grid(ax)
-    ps.legend(ax, fontsize=8)
-    fig.suptitle(title)
-    fig.tight_layout()
+    fig, ax = plt.subplots(figsize=ps.FIGSIZE["single"], layout="constrained")
+    _merit_axes(ax, runs)
+    ax.set_title("")                                     # one panel: only the figure title
+    ps.legend(ax)
+    ps.suptitle(fig, "Merit function", title)
     return fig
 
 
 def plot_gauss_newton(runs, title, error_key="err_u", error_label=r"$\mathrm{Err}_u$"):
     """Per Gauss--Newton iteration k: merit Phi(z~^(k)), step norm ||Delta_k||, test error of the
-    iterate and accepted step length alpha_k. runs: dict label -> CollocationRun (one color each)."""
-    fig, axes = plt.subplots(1, 4, figsize=(20, 4))
+    iterate and accepted step length alpha. runs: dict label -> CollocationRun (one color, line style
+    and marker each)."""
+    fig, axes = plt.subplots(2, 2, figsize=ps.FIGSIZE["2x2"], layout="constrained")
+    axes = axes.ravel()
+    _merit_axes(axes[0], runs)
     for i, (label, run) in enumerate(runs.items()):
         if run.result is None:
             continue
-        c = ps.COLORS[i % len(ps.COLORS)]
+        style = _run_style(i)
         h = run.result.history
-        merits = run.result.merits
-        axes[0].semilogy(np.arange(len(merits)), merits, "o-", color=c, ms=3, label=label)
-        axes[1].semilogy([e["iter"] for e in h], [e["step_norm"] for e in h], "o-", color=c, ms=3, label=label)
+        axes[1].semilogy([e["iter"] for e in h], [e["step_norm"] for e in h], **style)
         if run.iterates:
             err = run.history(error_key)
-            axes[2].semilogy(np.arange(len(err)), err, "o-", color=c, ms=3, label=label)
+            axes[2].semilogy(np.arange(len(err)), err, **style)
         acc = [e for e in h if e["alpha"] > 0]
-        axes[3].plot([e["iter"] for e in acc], [e["alpha"] for e in acc], "o-", color=c, ms=3, label=label)
-    panels = ((r"Merit $\Phi(\tilde z^{(k)})$", r"$\Phi$"), (r"Step norm $\|\Delta_k\|$", r"$\|\Delta_k\|$"),
-              ("Test error of the iterate", error_label), (r"Step length $\alpha_k$", r"$\alpha_k$"))
-    for ax, (t, yl) in zip(axes, panels):
-        ax.set_title(t)
-        ax.set_xlabel("Gauss--Newton iteration $k$")
-        ax.set_ylabel(yl)
+        axes[3].plot([e["iter"] for e in acc], [e["alpha"] for e in acc], **style)
+    panels = (("Norm of the Gauss–Newton step", r"$\|\Delta_k\|_2$"), ("Test error of the iterate", error_label),
+              ("Step length", r"$\alpha$"))
+    for ax, (name, symbol) in zip(axes[1:], panels):
+        ax.set_title(name)
+        ax.set_xlabel(ps.LABEL["gn"])
+        ax.set_ylabel(symbol)
+        ax.xaxis.get_major_locator().set_params(integer=True)
         ps.grid(ax)
-        ps.legend(ax, fontsize=8)
-    fig.suptitle(title)
-    fig.tight_layout()
+    handles, names = axes[0].get_legend_handles_labels()
+    ps.legend(fig, handles=handles, labels=names, loc="outside lower center", ncol=2)
+    ps.suptitle(fig, "Gauss–Newton iterations", title)
     return fig
 
 
@@ -120,61 +116,56 @@ def _space_time_grid(problem, n_x, n_t):
 
 def plot_burgers_solution(runs, problem, nu, title, n_plot_x=401, n_plot_t=101, slice_times=(0.2, 0.5, 0.8),
                           point_size=4):
-    """Content of Chen et al., Figure 3, for every run (columns):
-    top: collocation points over the reference u* (Cole--Hopf), merit history of every run, absolute
-    error |s_u - u*| of every run (one log color scale); bottom: s_u and u* at ``slice_times``.
+    """Content of Chen et al., Figure 3, for every run:
+    collocation points over the reference u* (Cole--Hopf) and merit history of every run (first row),
+    absolute error |s_u - u*| of every run (one log color scale), s_u and u* at ``slice_times``.
     runs: dict label -> CollocationRun of the same point set."""
     runs = {k: r for k, r in runs.items() if r.ok}
     x, t, X = _space_time_grid(problem, n_plot_x, n_plot_t)
     U_ref = problem.reference(t, x, nu)                                       # [it, ix]
     U = {k: evaluate_chunked(r.model.velocity, X).reshape(U_ref.shape) for k, r in runs.items()}
     E = {k: np.abs(u - U_ref) for k, u in U.items()}
-    norm = _log_norm(*E.values())
-    n_cols = max(2 + len(runs), len(slice_times))
-    fig, axes = plt.subplots(2, n_cols, figsize=(5.6 * n_cols, 9.5), squeeze=False)
+    norm = ps.log_norm(*E.values())
 
-    ax = axes[0, 0]
-    ps.field(ax, x, t, U_ref, r"$u^*(t,x)$", title="Collocation points and reference solution")
+    # Points and merit, then the error fields (two per row), below one panel per time slice.
+    n_rows = 1 + (len(runs) + 1) // 2
+    fig = plt.figure(figsize=(ps.WIDTH, 3.0 * n_rows + 2.5), layout="constrained")
+    top, bottom = fig.subfigures(2, 1, height_ratios=[3.0 * n_rows, 2.5])
+    panels = top.subplots(n_rows, 2).ravel() if n_rows > 1 else top.subplots(1, 2)
+    slices = np.atleast_1d(bottom.subplots(1, len(slice_times)))
+    ax = panels[0]
+    ps.field(ax, x, t, U_ref, r"$u^*(t,x)$", title="Reference and collocation points")
     first = next(iter(runs.values()), None)
     if first is not None:
         for cond in ("Lt", "B", "B0"):
             P = first.points.get(cond)
             if P is not None and len(P):
                 ps.points(ax, P[:, ::-1], POINT_KIND[cond], f"{POINT_LABEL[cond]} ({len(P)})", size=point_size)
-        ps.legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=3, fontsize=8)
-
-    ax = axes[0, 1]
-    for i, (label, r) in enumerate(runs.items()):
-        m = r.result.merits
-        ax.semilogy(np.arange(len(m)), m, "o-", ms=3, color=ps.COLORS[i], label=label)
-    ax.set_title(r"Merit $\Phi(\tilde z^{(k)})$")
-    ax.set_xlabel("Gauss--Newton iteration $k$")
-    ax.set_ylabel(r"$\Phi$")
-    ps.grid(ax)
-    ps.legend(ax, fontsize=8)
-
-    for ax, (label, e) in zip(axes[0, 2:], E.items()):
-        _log_field(ax, x, t, e, r"$|s_u - u^*|$", f"Absolute error, {label}", norm)
-    for ax in (axes[0, 0], *axes[0, 2:2 + len(runs)]):
+        ps.points_legend(ax, markerscale=2)
+    ax.set_xlabel("$x$")
+    ax.set_ylabel("$t$")
+    ax = panels[1]
+    _merit_axes(ax, runs)
+    ps.legend(ax)
+    for ax in panels[2 + len(runs):]:
+        ax.axis("off")
+    for ax, (label, e) in zip(panels[2:], E.items()):
+        ps.log_field(ax, x, t, e, r"$|s_u - u^*|$", f"Absolute error, {label}", norm)
         ax.set_xlabel("$x$")
         ax.set_ylabel("$t$")
-    for ax in axes[0, 2 + len(runs):]:
-        ax.axis("off")
-
-    for ax, ts in zip(axes[1], slice_times):
+    for ax, ts in zip(slices, slice_times):
         it = int(np.argmin(np.abs(t - ts)))
         for i, (label, u) in enumerate(U.items()):
-            ax.plot(x, u[it], color=ps.COLORS[i], ls=ps.LINESTYLES[i % 4], label=label)
-        ax.plot(x, U_ref[it], ":", color="black", linewidth=1.2, label="reference (Cole--Hopf)")
-        ax.set_title(f"Solution at $t = {t[it]:.3g}$")
+            ax.plot(x, u[it], label=label, **dict(_run_style(i), marker=None))
+        ax.plot(x, U_ref[it], ":", color="black", label="reference $u^*$")
+        ax.set_title(f"$t = {t[it]:.3g}$")
         ax.set_xlabel("$x$")
-        ax.set_ylabel("$u(t,x)$")
         ps.grid(ax)
-        ps.legend(ax, fontsize=8)
-    for ax in axes[1, len(slice_times):]:
-        ax.axis("off")
-    fig.suptitle(title)
-    fig.tight_layout()
+    slices[0].set_ylabel("$u(t,x)$")
+    # One legend for all time slices, below the figure.
+    handles, names = slices[0].get_legend_handles_labels()
+    ps.legend(bottom, handles=handles, labels=names, loc="outside lower center", ncol=3)
+    ps.suptitle(fig, "Full collocation", title)
     return fig
 
 
@@ -182,28 +173,27 @@ def plot_error_over_M(table, title, paper=None):
     """Absolute RMS ("L2") and max ("Linf") errors over M: mean over the random draws with their
     range (min, max) as error bars, and the values of Chen et al., Table 2 (``paper``:
     dict(M=..., rms=..., max=...)). table: dict M -> dict(rms=array, max=array) over the draws."""
-    fig, axes = plt.subplots(1, 2, figsize=ps.FIGSIZE["wide"])
+    fig, axes = plt.subplots(1, 2, figsize=ps.FIGSIZE["wide"], layout="constrained")
     Ms = np.array(sorted(table))
-    for ax, key, name in zip(axes, ("rms", "max"), (r"$L^2$ (RMS) error", r"$L^\infty$ (max) error")):
+    for ax, key, symbol, name in zip(axes, ("rms", "max"), (RMS, r"$\max|s_u - u^*|$"), ("Root mean square error", "Maximum error")):
         vals = [np.asarray(table[M][key], float) for M in Ms]
         mean = np.array([np.nanmean(v) if np.isfinite(v).any() else np.nan for v in vals])
         lo = np.array([np.nanmin(v) if np.isfinite(v).any() else np.nan for v in vals])
         hi = np.array([np.nanmax(v) if np.isfinite(v).any() else np.nan for v in vals])
         ax.errorbar(Ms, mean, yerr=[mean - lo, hi - mean], fmt="o-", color=ps.COLORS[0], capsize=4,
-                    label="full collocation (mean, range over the draws)")
+                    label="full collocation")
         if paper is not None:
-            ax.plot(paper["M"], paper[key], "s--", color=ps.COLORS[1], label="Chen et al., Table 2")
+            ax.plot(paper["M"], paper[key], "s--", color=ps.COLORS[1], label="Chen et al.")
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xticks(Ms)
         ax.set_xticklabels([str(M) for M in Ms])
         ax.set_title(name)
-        ax.set_xlabel("number of collocation points $M$")
-        ax.set_ylabel("error")
+        ax.set_xlabel("number of collocation points")
+        ax.set_ylabel(symbol)
         ps.grid(ax)
-        ps.legend(ax, fontsize=8)
-    fig.suptitle(title)
-    fig.tight_layout()
+        ps.legend(ax)
+    ps.suptitle(fig, "Error of the full collocation", title)
     return fig
 
 
@@ -227,9 +217,9 @@ def _spatial_points(P, t):
 
 
 def plot_fields_2d(run, problem, title, n_plot=101, t=None):
-    """Final approximation of one run (at time t for Taylor--Green): speed with streamlines,
-    pressure s^0_p (mean removed) and |div s_u| (top); velocity and pressure errors and the
-    collocation points (bottom; space--time sets: their spatial grid)."""
+    """Final approximation of one run (at time t for Taylor--Green): speed with streamlines and
+    pressure s_p° (top), velocity and pressure errors (middle), |div s_u| and the collocation points
+    (bottom; space--time sets: their spatial grid)."""
     model = run.model
     x, xy = _spatial_grid(problem, n_plot)
     X = xy if t is None else np.column_stack([np.full(len(xy), t), xy])
@@ -239,35 +229,20 @@ def plot_fields_2d(run, problem, title, n_plot=101, t=None):
     P = P - P.mean()
     U_true = problem.u_exact(X).reshape(n_plot, n_plot, 2)
     P_true = problem.p_exact(X).reshape(n_plot, n_plot)
-    at = "" if t is None else f", $t = {t:g}$"
-    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
-    ps.field(axes[0, 0], x, x, np.linalg.norm(U, axis=-1), r"$|s_u|$", title=rf"Speed $|s_u|$ and streamlines{at}")
-    axes[0, 0].streamplot(x, x, U[..., 0], U[..., 1], color="white", linewidth=0.6, density=1.0)
-    ps.field(axes[0, 1], x, x, P, r"$s^0_p$", title=rf"Pressure $s^0_p$ (mean removed){at}")
-    _log_field(axes[0, 2], x, x, np.abs(D), r"$|\nabla\cdot s_u|$",
-               rf"Divergence $|\nabla\cdot s_u|$ (max {np.abs(D).max():.1e}){at}")
-    _log_field(axes[1, 0], x, x, np.linalg.norm(U - U_true, axis=-1), r"$|s_u - u^*|$", f"Velocity error{at}")
-    _log_field(axes[1, 1], x, x, np.abs(P - (P_true - P_true.mean())), r"$|s^0_p - p^{*,0}|$",
-               f"Pressure error{at}")
-    ax = axes[1, 2]
-    space_time = t is not None
-    for cond, size in (("L", 22), ("Lt", 22), ("B", 14), ("B0", 6), ("D", 8)):
-        if cond == "B0" or cond not in run.points:
-            continue                           # initial points: the closure grid, as L and B together
-        S = _spatial_points(run.points[cond], t)
-        ps.points(ax, S, POINT_KIND[cond], f"{POINT_LABEL[cond]} ({len(S)}{' per time level' if space_time else ''})",
-                  size=size)
-    ax.set_title("Collocation points" + (" (spatial grid)" if space_time else ""))
+    fig, axes = plt.subplots(3, 2, figsize=ps.FIGSIZE["fields"], layout="constrained")
+    axes = axes.ravel()
+    ps.flow_fields(axes, x, U, P, D, U_true, P_true - P_true.mean())
+    ax = axes[5]
+    for cond, size in (("L", 9), ("Lt", 9), ("B", 9), ("D", 6)):               # B0: L and B together
+        if cond in run.points:
+            S = _spatial_points(run.points[cond], t)
+            ps.points(ax, S, POINT_KIND[cond], f"{POINT_LABEL[cond]} ({len(S)})", size=size)
+    ax.set_title("Collocation points" + ("" if t is None else " per time level"))
     ps.grid(ax)
-    ps.legend(ax, loc="upper left", bbox_to_anchor=(1.02, 1.0), fontsize=8)
-    for ax in axes.ravel():
-        ax.set_xlim(problem.domain["x_min"], problem.domain["x_max"])
-        ax.set_ylim(problem.domain["y_min"], problem.domain["y_max"])
-        ax.set_aspect("equal")
-        ax.set_xlabel(r"$x_1$")
-        ax.set_ylabel(r"$x_2$")
-    fig.suptitle(f"{title}: $M = {run.M}$")
-    fig.tight_layout()
+    ps.points_legend(ax)
+    for ax in axes:
+        ps.spatial_axes(ax, problem.domain)
+    ps.suptitle(fig, "Full collocation" + ("" if t is None else f" at $t = {t:g}$") + f" ($M = {run.M}$)", title)
     return fig
 
 
@@ -288,25 +263,27 @@ def errors_over_time(model, problem, times, n_space=25):
 
 
 def plot_errors_over_time(runs, problem, title, times):
-    """Err_u(t), Err_p(t) and max_x |div s_u(t, x)| of the final approximations, one color per run.
+    """Err_u(t), Err_p(t) and max_x |div s_u(t, x)| of the final approximations; one color, line style
+    and marker per run.
     runs: dict label -> CollocationRun."""
-    fig, axes = plt.subplots(1, 3, figsize=ps.FIGSIZE["triple"])
+    fig, axes = plt.subplots(2, 2, figsize=ps.FIGSIZE["2x2"], layout="constrained")
+    axes = axes.ravel()
     for i, (label, run) in enumerate(runs.items()):
         if not run.ok:
             continue
         e = errors_over_time(run.model, problem, times)
-        c = ps.COLORS[i % len(ps.COLORS)]
-        axes[0].semilogy(times, e["err_u"], color=c, label=label)
-        axes[1].semilogy(times, e["err_p"], color=c, label=label)
-        axes[2].semilogy(times, np.maximum(e["div_max"], 1e-300), color=c, label=label)
-    for ax, t, yl in zip(axes, ("Velocity error over time", "Pressure error over time",
-                                r"Divergence of $s_u$ over time"),
-                         (r"$\mathrm{Err}_u(t)$", r"$\mathrm{Err}_p(t)$", r"$\max_x|\nabla\cdot s_u(t,x)|$")):
-        ax.set_title(t)
-        ax.set_xlabel("$t$")
-        ax.set_ylabel(yl)
+        for ax, key in zip(axes, ("err_u", "err_p", "div_max")):
+            ax.semilogy(times, np.maximum(e[key], 1e-300), label=label, **dict(_run_style(i), markevery=0.12))
+    panels = (("Velocity error over time", r"$\mathrm{Err}_u(t)$"),
+              ("Pressure error over time", r"$\mathrm{Err}_p(t)$"),
+              ("Divergence error over time", r"$\max_x\,|(\nabla\cdot s_u)(t,x)|$"))
+    for ax, (name, symbol) in zip(axes, panels):
+        ax.set_title(name)
+        ax.set_xlabel("time $t$")
+        ax.set_ylabel(symbol)
         ps.grid(ax)
-        ps.legend(ax, fontsize=8)
-    fig.suptitle(title)
-    fig.tight_layout()
+    axes[3].axis("off")
+    handles, names = axes[0].get_legend_handles_labels()
+    ps.legend(fig, handles=handles, labels=names, loc="outside lower center", ncol=1)
+    ps.suptitle(fig, "Errors over time", title)
     return fig

@@ -226,17 +226,19 @@ def plot_grid(m):
 
 
 def plot_solution(solver, t, m=101):
-    """Speed with streamlines and pressure at the current time."""
+    """Speed with streamlines and pressure at the current time t."""
     x, y, X = plot_grid(m)
     u, p = solver.evaluate(X)
     U, V, P = (a.reshape(m, m).T for a in (u[:, 0], u[:, 1], p))               # [iy, ix]
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    for ax, F, label in ((axes[0], np.hypot(U, V), r"$|u|$"), (axes[1], P, r"$p$")):
+    fig, axes = plt.subplots(1, 2, figsize=(7, 3))                             # printed at \textwidth
+    for ax, F, label in ((axes[0], np.hypot(U, V), r"$\|u\|_2$"), (axes[1], P, r"$p$")):
         im = ax.pcolormesh(x, y, F, shading="auto", cmap="viridis", rasterized=True)
         fig.colorbar(im, ax=ax, label=label)
-        ax.set(xlabel=r"$x$", ylabel=r"$y$", aspect="equal", xlim=(0, 1), ylim=(0, 1))
+        ax.set(xlabel=r"$x_1$", ylabel=r"$x_2$", aspect="equal", xlim=(0, 1), ylim=(0, 1))
     axes[0].streamplot(x, y, U, V, color="white", linewidth=0.6, density=1.2, arrowsize=0.7)
-    fig.suptitle(f"Regularized cavity, Re = {1 / solver.nu:g}, t = {t:g}")
+    for ax, title in zip(axes, ("Velocity", "Pressure")):
+        ax.set_title(title)
+    fig.suptitle(f"FEM solution at $t = {t:g}$: Regularized cavity, Re = {1 / solver.nu:g}", fontsize=11)
     fig.tight_layout()
     return fig
 
@@ -249,7 +251,7 @@ def write_video(path, frames, reynolds, m=101, fps=20):
     """
     x, y, _ = plot_grid(m)
     late = np.array([p for _, _, p in frames[len(frames) // 2:]])
-    scales = ((0.0, 1.0, r"$|u|$", "neither"), (late.min(), late.max(), r"$p$", "both"))
+    scales = ((0.0, 1.0, r"$\|u\|_2$", "neither"), (late.min(), late.max(), r"$p$", "both"))
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, (low, high, label, extend) in zip(axes, scales):
         colors = plt.cm.ScalarMappable(plt.Normalize(low, high), cmap="viridis")
@@ -264,7 +266,7 @@ def write_video(path, frames, reynolds, m=101, fps=20):
             for ax, F, (low, high, _, _) in zip(axes, (np.hypot(U, V), P), scales):
                 ax.clear()
                 ax.pcolormesh(x, y, F, shading="auto", cmap="viridis", vmin=low, vmax=high)
-                ax.set(xlabel=r"$x$", ylabel=r"$y$", aspect="equal", xlim=(0, 1), ylim=(0, 1))
+                ax.set(xlabel=r"$x_1$", ylabel=r"$x_2$", aspect="equal", xlim=(0, 1), ylim=(0, 1))
             axes[0].streamplot(x, y, U, V, color="white", linewidth=0.6, density=1.2, arrowsize=0.7)
             fig.suptitle(f"Regularized cavity, Re = {reynolds:g}, t = {t:.2f}")
             writer.grab_frame()
@@ -293,9 +295,9 @@ def main():
     print(f"{solver.n_factorizations} LU factorizations in {n_steps} steps")
 
     fields = plot_solution(solver, T, n_plot)
-    curve, ax = plt.subplots(figsize=(8, 6))
+    curve, ax = plt.subplots(figsize=(5.6, 4))
     ax.plot(times, energy)
-    ax.set(xlabel=r"$t$", ylabel=r"$\frac{1}{2}\,\|u(t)\|^2_{L^2}$")
+    ax.set(xlabel="time $t$", ylabel=r"kinetic energy $\frac{1}{2}\,\|u(t,\cdot)\|^2_{L^2(\Omega)}$")
     ax.grid(True, linestyle=":", linewidth=0.8)
     folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
     os.makedirs(folder, exist_ok=True)

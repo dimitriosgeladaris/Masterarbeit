@@ -96,12 +96,12 @@ def run():
         ps.apply()
         label = (cm.kernel_label(family, kernel, 2, dict(u=eps_u, p=eps_p, t=eps_t))
                  + f", {cm.STRATEGY_LABEL[strategy]}")
-        title = rf"Taylor--Green, $\nu = {problem.nu:g}$, ${n_space}^2 \times {n_time}$ grid: {label}"
+        title = ps.setting("Taylor–Green", family, kernel)
         runs = {label: result}
         figs["loss"] = cp.plot_loss_history(runs, title)
         figs["gauss_newton"] = cp.plot_gauss_newton(runs, title)
         figs["time"] = cp.plot_errors_over_time(runs, problem, title, np.linspace(0.0, 1.0, n_curve_t))
-        figs["fields"] = cp.plot_fields_2d(result, problem, f"Taylor--Green, {label}", n_plot, t=t_map)
+        figs["fields"] = cp.plot_fields_2d(result, problem, title, n_plot, t=t_map)
     save_as = (os.path.join(output_dir, f"{kernel}_{family}_eu{eps_u:g}_ep{eps_p:g}_et{eps_t:g}_"
                                         f"grid{n_space}x{n_time}_{strategy}") if save_figures else None)
     cp.finish(figs, save_as)

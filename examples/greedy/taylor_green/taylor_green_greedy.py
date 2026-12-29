@@ -24,6 +24,7 @@ import _paths  # noqa: F401  (examples/common and src on sys.path)
 import os
 
 import model
+import plot_style as ps
 from flow_problems import TaylorGreen
 
 # ============================== settings =================================
@@ -143,8 +144,4 @@ if __name__ == "__main__":
         name = (f"{kernel}_{family}_"
                 + "_".join(f"{r}_eu{eps[r][0]:g}_ep{eps[r][1]:g}_et{eps[r][2]:g}" for r in rules) + f"_M{M_max}")
         save_as = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "experiments", name)
-    tau_tex = r" $\tau = 3.5$" if family == "Matern" else ""
-    title = rf"{model.KERNEL_LABEL[kernel]}, {family}{tau_tex}: " + ", ".join(
-        rf"{model.RULE_LABEL[r]} ($\varepsilon_u = {eps[r][0]:g}$, $\varepsilon_p = {eps[r][1]:g}$, "
-        rf"$\varepsilon_t = {eps[r][2]:g}$)" for r in rules)
-    model.evaluate(runs, problem, title, n_plot, t_map, save_as=save_as)
+    model.evaluate(runs, problem, ps.setting("Taylor–Green", family, kernel), n_plot, t_map, save_as=save_as)
