@@ -188,8 +188,10 @@ def search_parameters(problem, kernel, family, grid, n_grid, M_max, rule="fgreed
 # ---------------------------------------------------------------------------
 # Evaluation
 # ---------------------------------------------------------------------------
-def evaluate(runs, problem, title, n_plot=121, save_as=None):
-    """Final errors per rule, then the convergence figure and one field figure per rule.
+def evaluate(runs, problem, title, n_plot=121, save_as=None, n_grid=None, selection_steps=()):
+    """Final errors per rule, then the convergence figure and one field figure per rule. With
+    selection_steps (greedy steps k) and n_grid (candidate grid of the runs) also the point
+    selection of the f-greedy at these steps (plot_selection_steps).
     save_as: path prefix for <save_as>_<figure>.{pdf,png}; None shows the figures instead."""
     print(f"\n{'rule':18s} {'termination':20s} {'M':>5s} {'Res':>10s} {'Err_u':>10s} {'Err_p':>10s} "
           f"{'max|div|':>10s}")
@@ -200,6 +202,9 @@ def evaluate(runs, problem, title, n_plot=121, save_as=None):
     ps.apply()
     figs = {"convergence": plot_convergence(runs, title),
             "selection": plot_selection(runs, title)}
+    if selection_steps and "fgreedy" in runs:
+        figs["selection_steps"] = plot_selection_steps(runs["fgreedy"], problem, "fgreedy", title, n_grid,
+                                                       selection_steps)
     for rule, res in runs.items():
         figs[f"fields_{rule}"] = plot_fields(res, problem, rule, title, n_plot)
     if save_as:
@@ -291,6 +296,65 @@ def plot_selection(runs, title):
     ps.legend(fig, handles=handles, labels=names, loc="outside lower center",
               ncol=len(runs) if several else len(names))
     ps.suptitle(fig, "Functional selection", title)
+    return fig
+
+
+# ----------------------------- point selection step by step ----------------
+def residual_snapshots(res, problem, n_grid, steps):
+    """Momentum residual R_L[s_k] on the n_grid x n_grid candidates for the greedy steps k in ``steps``:
+    dict k -> array [iy, ix], and the coordinates x of the grid. The recorded selections of ``res``
+    are repeated (CyclicGreedy.select), so s_k is the approximation of the run itself."""
+    XL, XB = problem.collocation_points(n_grid)
+    greedy = CyclicGreedy(StokesGreedyProblem(res.approximation.kernel, problem.f_func, problem.u_exact, XL, XB),
+                          res.method, M_max=res.M_max, eps_G=res.eps_G, pivot_tol=0.0,
+                          diagnostics_every=len(res.records) + 1)
+    x, ix = np.unique(XL[:, 0].round(12), return_inverse=True)
+    y, iy = np.unique(XL[:, 1].round(12), return_inverse=True)
+    fields = {}
+    for k in range(max(steps) + 1):
+        if k > 0:
+            status, message = greedy.select(res.records[k]["condition"], res.records[k]["index"])
+            if status != "ok":
+                raise RuntimeError(f"Selection {k} could not be repeated: {status} ({message})")
+        if k in steps:
+            fields[k] = np.full((len(y), len(x)), np.nan)
+            fields[k][iy, ix] = greedy.residual("L")
+    return x, y, fields
+
+
+def plot_selection_steps(res, problem, rule, title, n_grid, steps):
+    """How the greedy picks its points: per step k of ``steps`` (panels) the momentum residual
+    R_L[s_k] on the candidate grid relative to its maximum (given in the panel title), the points
+    selected so far and the next point x_{k+1} (star), for the f-greedy the maximizer of the residual of
+    its condition. Steps without a next point (k >= final k) are left out; if x_{k+1} is not a momentum
+    point, the star is not at the maximum of the field shown."""
+    steps = [k for k in sorted(set(steps)) if k < res.k]
+    x, y, fields = residual_snapshots(res, problem, n_grid, steps)
+    n_rows = int(np.ceil(len(steps) / 3))
+    fig, axes = plt.subplots(n_rows, 3, figsize=(ps.WIDTH, 0.8 + 2.2 * n_rows), squeeze=False,
+                             sharex=True, sharey=True, layout="constrained")
+    for ax, k in zip(axes.ravel(), steps):
+        R_max = fields[k].max()
+        im = ax.pcolormesh(x, y, fields[k] / R_max, shading="auto", cmap=ps.ERROR_CMAP, vmin=0, vmax=1,
+                           rasterized=True)
+        picks = res.records[1:k + 1]
+        for cond in dict.fromkeys(res.cycle):
+            P = np.array([r["point"] for r in picks if r["condition"] == cond]).reshape(-1, 2)
+            ps.points(ax, P, CONDITION_KIND[cond], CONDITION_LABEL[cond], size=13, edge="white")
+        ax.scatter(*res.records[k + 1]["point"], marker="*", s=130, c="cyan", edgecolors="black", linewidths=0.7,
+                   zorder=5, clip_on=False, label="next point $x_{k+1}$")
+        ps.spatial_axes(ax, dict(x_min=0, x_max=1, y_min=0, y_max=1), nbins=2)
+        ax.label_outer()
+        mantissa, exponent = f"{R_max:.1e}".split("e")
+        ax.set_title(f"$k = {k}$, $M_k = {res.records[k]['M']}$\n"
+                     rf"$\max\,\mathcal{{R}}_{{\mathcal{{L}}}}[s_k] = {mantissa} \cdot 10^{{{int(exponent)}}}$")
+    for ax in axes.ravel()[len(steps):]:
+        ax.set_visible(False)
+    fig.colorbar(im, ax=axes, aspect=30,
+                 label=r"$\mathcal{R}_{\mathcal{L}}[s_k]\,/\,\max\,\mathcal{R}_{\mathcal{L}}[s_k]$")
+    handles, names = axes.ravel()[0].get_legend_handles_labels()
+    ps.legend(fig, handles=handles, labels=names, loc="outside lower center", ncol=len(names))
+    ps.suptitle(fig, f"Point selection ({ps.RULE_NAME[rule]})", title)
     return fig
 
 

@@ -15,9 +15,9 @@ Stored for every run:
     err_u, err_p    final errors against the finite element reference,
     history         M, err_u, err_p and Res every monitor_every steps (so smaller M can be read off),
     termination     breakdowns are stored too, but marked as not admissible.
-Two choices are printed, breakdowns excluded: smallest Res_V (as in the thesis) and smallest res_val_inner
-(Res_V is dominated by the strip along the wall without momentum candidates). The reference is not used for
-either choice; the runs with the smallest res_val_rms, res_val_weighted and Err_u are printed for comparison.
+The parameters are chosen by the smallest res_val_weighted, breakdowns excluded (Res_V, the criterion of the other
+experiments, is dominated by the strip along the wall without momentum candidates). The reference is not used for
+the choice; the runs with the smallest Res_V, res_val_rms, res_val_inner and Err_u are printed for comparison.
 
 Run with:  python cavity_search.py            (nohup python -u cavity_search.py > search.log 2>&1 &)
 Output:    output/shape_search/parallel_<name>.jsonl, one line per finished run. A restarted search skips the
@@ -184,8 +184,8 @@ def load(path, settings):
 
 
 def report(family, entries):
-    """Tables of the best runs by Res_V and by res_val_inner, and the comparison with the smallest Err_u."""
-    columns = ("res_val", "res_val_rms", "res_val_inner", "err_u", "err_p")
+    """Tables of the best runs by res_val_weighted (the choice) and by Res_V, and the best runs by the others."""
+    columns = ("res_val", "res_val_rms", "res_val_inner", "res_val_weighted", "err_u", "err_p")
 
     def row(e):
         values = " ".join(f"{np.nan if e.get(key) is None else e[key]:10.3e}" for key in columns)
@@ -194,16 +194,20 @@ def report(family, entries):
 
     admissible = [e for e in entries if e["admissible"]]
     print(f"\n{family}: {len(entries)} runs, {len(entries) - len(admissible)} excluded")
-    header = "   eps_u  eps_p  eps_t       Res_V        RMS      inner      Err_u      Err_p      M  time/s  termination"
-    choices = []
-    for key, name in (("res_val", "Res_V"), ("res_val_inner", "inner")):
+    header = "   eps_u  eps_p  eps_t       Res_V        RMS      inner   weighted      Err_u      Err_p      M  time/s  termination"
+    best = None
+    without = sum(e.get("res_val_weighted") is None for e in admissible)
+    if without:
+        print(f"  {without} admissible runs do not store the weighted residual: not considered for the choice")
+    for key, name in (("res_val_weighted", "weighted"), ("res_val", "Res_V")):
         ranked = sorted((e for e in admissible if e.get(key) is not None), key=lambda e: e[key])
         if ranked:
             print(f"  smallest {name}:\n{header}")
             for e in ranked[:n_best]:
                 print(row(e))
-            choices.append((name, ranked[0]))
-    for key, name in (("res_val_rms", "RMS"), ("res_val_weighted", "weighted residual (only runs that store it)")):
+            if key == "res_val_weighted":
+                best = ranked[0]
+    for key, name in (("res_val_rms", "RMS"), ("res_val_inner", "inner")):
         with_value = [e for e in admissible if e.get(key) is not None]
         if with_value:
             print(f"  smallest {name}:")
@@ -215,12 +219,13 @@ def report(family, entries):
     if not admissible:
         print("  No admissible run: enlarge the shape parameters or reduce M_max.")
         return
-    for criterion, best in choices:
-        print(f"  -> chosen by {criterion}: eps_u, eps_p, eps_t = {', '.join(f'{v:g}' for v in best['eps'])}")
-        for name, value in zip("upt", best["eps"]):
-            values = search_grid[family][name]
-            if len(values) > 1 and value in (min(values), max(values)):
-                print(f"     eps_{name} = {value:g} is at the end of its grid: extend the grid there.")
+    if best is None:
+        return
+    print(f"  -> chosen by the weighted residual: eps_u, eps_p, eps_t = {', '.join(f'{v:g}' for v in best['eps'])}")
+    for name, value in zip("upt", best["eps"]):
+        values = search_grid[family][name]
+        if len(values) > 1 and value in (min(values), max(values)):
+            print(f"     eps_{name} = {value:g} is at the end of its grid: extend the grid there.")
 
 
 def load_all(stem, settings):

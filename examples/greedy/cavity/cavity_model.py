@@ -206,11 +206,12 @@ def search_parameters(problem, kernel, family, grid, n_space, n_time, M_max, rul
 # ---------------------------------------------------------------------------
 # Video
 # ---------------------------------------------------------------------------
-def write_video(path, result, problem, title, n_plot=61, fps=8):
+def write_video(path, result, problem, title, n_plot=61, fps=8, speed_min=5e-3):
     """Speed with streamlines and pressure over the exported times t > 0: reference (top), greedy
     (bottom); only the greedy row without a reference. One fixed color scale per column, taken from the
     first row; the pressure scale from the second half of the times, since p is unbounded as t -> 0
-    (larger values are cut off)."""
+    (larger values are cut off). No streamlines where the speed is below speed_min (maximal lid speed: 1): they show
+    only the direction, which at such speeds, e.g. at the start, is dominated by the approximation error."""
     approx = result.approximation
     if isinstance(approx, ZeroApproximation):
         return None
@@ -249,7 +250,9 @@ def write_video(path, result, problem, title, n_plot=61, fps=8):
                     ax.clear()
                     ax.pcolormesh(x, x, F, shading="auto", cmap=ps.FIELD_CMAP, vmin=low, vmax=high)
                     ax.set(xlabel=r"$x_1$", ylabel=r"$x_2$", aspect="equal", xlim=(0, 1), ylim=(0, 1), title=name)
-                row[0].streamplot(x, x, U[..., 0], U[..., 1], color="white", linewidth=0.6, density=1.0)
+                slow = np.linalg.norm(U, axis=-1) < speed_min
+                row[0].streamplot(x, x, *(np.ma.array(U[..., c], mask=slow) for c in range(2)),
+                                  color="white", linewidth=0.6, density=1.0)
             fig.suptitle(f"{title}, $t = {t:.3f}$")
             writer.grab_frame()
     plt.close(fig)

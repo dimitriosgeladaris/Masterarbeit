@@ -47,8 +47,10 @@ rules = ("fgreedy",)            # selection rules: "fgreedy", "geometric" (one o
 eps = {"Gaussian": dict(fgreedy=(3.5, 2.5, 2.0), geometric=(6.0, 4.0, 4.0)),
        "Matern":   dict(fgreedy=(2, 2.0, 2.5), geometric=(3.0, 3.0, 6.0))}[family]
 
-eps = {"Gaussian": dict(fgreedy=(6.5, 2.5, 3.5), geometric=(6.0, 4.0, 4.0)),
-       "Matern":   dict(fgreedy=(1.5, 1.5, 2), geometric=(3.0, 3.0, 6.0))}[family]
+# f-greedy: chosen by cavity_search.py (Re = 10, ramp_time = 0.3, DIV, M_max = 4500), smallest wall-weighted momentum
+# residual at the validation points, breakdowns excluded; geometric: not tuned.
+eps = {"Gaussian": dict(fgreedy=(6.5, 4.0, 3.0), geometric=(6.0, 4.0, 4.0)),
+       "Matern":   dict(fgreedy=(4.0, 3.5, 6.0), geometric=(3.0, 3.0, 6.0))}[family]
 
 # Optional: choose them by the search of the thesis instead (smallest final validation residual Res_V,
 # breakdowns excluded; no reference solution needed). Stored in output/shape_search/ and reused.
@@ -65,12 +67,12 @@ gn_options = dict(mode="armijo", tol=1e-8, max_iter=100)   # Gauss--Newton of ev
 
 n_test = 18              # test mesh n_test x n_test (incl. boundary) ...
 n_test_t = 21            # ... at n_test_t equidistant times (incl. 0 and T; must be exported times)
-monitor_every = 10       # test errors and residuals every ... steps
+monitor_every = 1       # test errors and residuals every ... steps
 n_plot = 81              # plot grid for the solution fields
 t_map = 0.5              # time of the field figures (an exported time)
 
-save_figures = False      # output/experiments/<name>_*.{pdf,png} instead of showing the figures
-save_video = False        # output/experiments/<name>_<rule>.mp4: greedy next to the reference
+save_figures = True      # output/experiments/<name>_*.{pdf,png} instead of showing the figures
+save_video = True        # output/experiments/<name>_<rule>.mp4: greedy next to the reference
 # =========================================================================
 
 

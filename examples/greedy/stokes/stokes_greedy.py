@@ -145,6 +145,7 @@ pivot_tol = 1e-12        # Cholesky breakdown test (dmm^2, absolute)
 n_test = 150             # test mesh n x n (incl. boundary) for the errors
 monitor_every = 1       # test errors and residuals every ... steps (1 = every step, slower)
 n_plot = 161             # plot grid for the solution fields
+selection_steps = (0, 5, 20, 60, 120, 240)    # greedy steps k of the f-greedy point selection figure; () = none
 verbose = False          # print the errors every monitor_every steps
 
 # Optional: save the figures to output/experiments/<name>_*.{pdf,png} instead of showing them.
@@ -176,4 +177,5 @@ if __name__ == "__main__":
         name = (f"gamma{gamma:g}_{kernel}_{family}_"
                 + "_".join(f"{r}_eu{eps[r][0]:g}_ep{eps[r][1]:g}" for r in rules) + f"_M{M_max}")
         save_as = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "experiments", name)
-    model.evaluate(runs, problem, ps.setting("Stokes vortex", family, kernel), n_plot, save_as)
+    model.evaluate(runs, problem, ps.setting("Stokes vortex", family, kernel), n_plot, save_as, n_grid,
+                   selection_steps)
